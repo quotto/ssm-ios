@@ -185,6 +185,109 @@ public final class LocalStore {
         }
     }
 
+    public func presetSnapshot() throws -> PresetSnapshot? {
+        try context.performAndWait {
+            let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "PresetSyncState")
+            stateRequest.fetchLimit = 2
+            let states = try context.fetch(stateRequest)
+            guard states.count <= 1 else { throw LocalStoreError.corruptedStore }
+
+            let presetRequest = NSFetchRequest<NSManagedObject>(entityName: "Preset")
+            presetRequest.sortDescriptors = [
+                NSSortDescriptor(key: "service_id", ascending: true),
+                NSSortDescriptor(key: "plan_id", ascending: true)
+            ]
+            let objects = try context.fetch(presetRequest)
+            guard let state = states.first else {
+                guard objects.isEmpty else { throw LocalStoreError.corruptedStore }
+                return nil
+            }
+            guard let version = state.value(forKey: "preset_version") as? Int64, version > 0 else {
+                throw LocalStoreError.corruptedStore
+            }
+
+            do {
+                let presets = try objects.map { object -> Preset in
+                    guard let serviceID = object.value(forKey: "service_id") as? String,
+                          let serviceName = object.value(forKey: "service_name") as? String,
+                          let planID = object.value(forKey: "plan_id") as? String,
+                          let planName = object.value(forKey: "plan_name") as? String,
+                          let category = object.value(forKey: "category") as? String,
+                          let currencyValue = object.value(forKey: "currency") as? String,
+                          let currency = Currency(rawValue: currencyValue) else {
+                        throw LocalStoreError.corruptedStore
+                    }
+                    let monthlyUnits = object.value(forKey: "monthly_price") as? Int64
+                    let annualUnits = object.value(forKey: "annual_price") as? Int64
+                    let monthly = try monthlyUnits.map { try SubscriptionAmount(minorUnits: $0, currency: currency) }
+                    let annual = try annualUnits.map { try SubscriptionAmount(minorUnits: $0, currency: currency) }
+                    return try Preset(
+                        serviceID: serviceID,
+                        serviceName: serviceName,
+                        planID: planID,
+                        planName: planName,
+                        category: category,
+                        monthlyPrice: monthly,
+                        annualPrice: annual,
+                        currency: currency
+                    )
+                }
+                return try PresetSnapshot(version: version, presets: presets)
+            } catch {
+                throw LocalStoreError.corruptedStore
+            }
+        }
+    }
+
+    public func replacePresetSnapshot(_ snapshot: PresetSnapshot) throws {
+        let validated = try PresetSnapshot(version: snapshot.version, presets: snapshot.presets)
+        try context.performAndWait {
+            let presetsRequest = NSFetchRequest<NSManagedObject>(entityName: "Preset")
+            for object in try context.fetch(presetsRequest) { context.delete(object) }
+
+            for preset in validated.presets {
+                let object = NSEntityDescription.insertNewObject(forEntityName: "Preset", into: context)
+                object.setValue(preset.serviceID, forKey: "service_id")
+                object.setValue(preset.serviceName, forKey: "service_name")
+                object.setValue(preset.planID, forKey: "plan_id")
+                object.setValue(preset.planName, forKey: "plan_name")
+                object.setValue(preset.category, forKey: "category")
+                object.setValue(preset.currency.rawValue, forKey: "currency")
+                object.setValue(preset.monthlyPrice?.minorUnits, forKey: "monthly_price")
+                object.setValue(preset.annualPrice?.minorUnits, forKey: "annual_price")
+            }
+
+            let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "PresetSyncState")
+            stateRequest.fetchLimit = 2
+            let states = try context.fetch(stateRequest)
+            guard states.count <= 1 else { throw LocalStoreError.corruptedStore }
+            let state = states.first ?? NSEntityDescription.insertNewObject(forEntityName: "PresetSyncState", into: context)
+            state.setValue(Int64(1), forKey: "state_id")
+            state.setValue(validated.version, forKey: "preset_version")
+            try saveTransaction()
+        }
+    }
+
+    public func lastPresetCheckLocalDate() throws -> String? {
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "AppSettings")
+            request.fetchLimit = 1
+            guard let settings = try context.fetch(request).first else { throw LocalStoreError.corruptedStore }
+            return settings.value(forKey: "last_preset_version_check_local_date") as? String
+        }
+    }
+
+    public func setLastPresetCheckLocalDate(_ value: String) throws {
+        guard Self.isLocalDate(value) else { throw LocalStoreError.corruptedStore }
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "AppSettings")
+            request.fetchLimit = 1
+            guard let settings = try context.fetch(request).first else { throw LocalStoreError.corruptedStore }
+            settings.setValue(value, forKey: "last_preset_version_check_local_date")
+            try saveTransaction()
+        }
+    }
+
     @discardableResult
     public func addCategory(name: String, color: String) throws -> Category {
         let category = try Category(name: name, color: color)
@@ -325,6 +428,17 @@ public final class LocalStore {
             context.rollback()
             throw error
         }
+    }
+
+    private static func isLocalDate(_ value: String) -> Bool {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.isLenient = false
+        guard let date = formatter.date(from: value) else { return false }
+        return formatter.string(from: date) == value
     }
 
     private static func loadModel() throws -> NSManagedObjectModel {

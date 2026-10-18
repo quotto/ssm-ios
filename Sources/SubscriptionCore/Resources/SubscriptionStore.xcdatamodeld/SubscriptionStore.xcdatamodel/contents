@@ -47,4 +47,29 @@
             </uniquenessConstraint>
         </uniquenessConstraints>
     </entity>
+    <entity name="Preset" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="annual_price" optional="YES" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="category" optional="NO" attributeType="String" />
+        <attribute name="currency" optional="NO" attributeType="String" />
+        <attribute name="monthly_price" optional="YES" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="plan_id" optional="NO" attributeType="String" />
+        <attribute name="plan_name" optional="NO" attributeType="String" />
+        <attribute name="service_id" optional="NO" attributeType="String" />
+        <attribute name="service_name" optional="NO" attributeType="String" />
+        <uniquenessConstraints>
+            <uniquenessConstraint>
+                <constraint value="service_id" />
+                <constraint value="plan_id" />
+            </uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
+    <entity name="PresetSyncState" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="preset_version" optional="NO" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="state_id" optional="NO" attributeType="Integer 64" defaultValueString="1" usesScalarValueType="YES" />
+        <uniquenessConstraints>
+            <uniquenessConstraint>
+                <constraint value="state_id" />
+            </uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
 </model>

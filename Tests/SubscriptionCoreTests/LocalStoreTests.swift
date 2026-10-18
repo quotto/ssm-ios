@@ -75,4 +75,40 @@ final class LocalStoreTests: XCTestCase {
 
         XCTAssertEqual(try store.subscriptions(), [updated])
     }
+
+    func testPresetSnapshotAndVersionAreSavedAndReplacedTogether() throws {
+        let store = try LocalStore(inMemory: true)
+        let first = try Preset(
+            serviceID: "example-video", serviceName: "Example Video", planID: "standard",
+            planName: "スタンダード", category: "動画配信",
+            monthlyPrice: try SubscriptionAmount(minorUnits: 1_200, currency: .jpy),
+            annualPrice: nil, currency: .jpy
+        )
+        let second = try Preset(
+            serviceID: "music", serviceName: "音楽", planID: "premium",
+            planName: "プレミアム", category: "音楽",
+            monthlyPrice: nil,
+            annualPrice: try SubscriptionAmount(minorUnits: 12_000, currency: .jpy),
+            currency: .jpy
+        )
+        let firstSnapshot = try PresetSnapshot(version: 10, presets: [first])
+        let secondSnapshot = try PresetSnapshot(version: 11, presets: [second])
+
+        XCTAssertNil(try store.presetSnapshot())
+        try store.replacePresetSnapshot(firstSnapshot)
+        let firstStored = try XCTUnwrap(store.presetSnapshot())
+        XCTAssertEqual(firstStored, firstSnapshot)
+
+        try store.replacePresetSnapshot(secondSnapshot)
+        let secondStored = try XCTUnwrap(store.presetSnapshot())
+        XCTAssertEqual(secondStored, secondSnapshot)
+    }
+
+    func testPresetCheckDateCanBeStoredWithoutTouchingPresetVersion() throws {
+        let store = try LocalStore(inMemory: true)
+        try store.setLastPresetCheckLocalDate("2026-10-18")
+
+        XCTAssertEqual(try store.lastPresetCheckLocalDate(), "2026-10-18")
+        XCTAssertNil(try store.presetSnapshot())
+    }
 }

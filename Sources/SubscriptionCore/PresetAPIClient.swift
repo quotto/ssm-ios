@@ -4,6 +4,11 @@ public protocol IDTokenProvider {
     func validIDToken() async throws -> String
 }
 
+public protocol PresetAPI {
+    func fetchVersion() async throws -> Int64
+    func fetchPresets() async throws -> PresetSnapshot
+}
+
 public enum PresetAPIError: Error, Equatable, LocalizedError {
     case invalidBaseURL
     case missingIDToken
@@ -28,7 +33,7 @@ public enum PresetAPIError: Error, Equatable, LocalizedError {
     }
 }
 
-public final class PresetAPIClient {
+public final class PresetAPIClient: PresetAPI {
     private let baseURL: URL
     private let tokenProvider: any IDTokenProvider
     private let session: URLSession
