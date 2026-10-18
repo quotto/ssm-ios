@@ -8,6 +8,9 @@ public enum LocalStoreError: Error, Equatable, LocalizedError {
     case missingCategory
     case corruptedStore
     case invalidExchangeRate
+    case localDataReplacementRequiresConfirmation
+    case workspaceMismatch
+    case staleSharingSnapshot
 
     public var errorDescription: String? {
         switch self {
@@ -17,6 +20,9 @@ public enum LocalStoreError: Error, Equatable, LocalizedError {
         case .missingCategory: "選択したカテゴリが見つかりません。再読み込みしてください"
         case .corruptedStore: "保存データを読み込めませんでした"
         case .invalidExchangeRate: "為替レートは1以上の整数を入力してください"
+        case .localDataReplacementRequiresConfirmation: "端末内の登録を置き換える前に確認が必要です"
+        case .workspaceMismatch: "別の共有データが保存されています。確認が必要です"
+        case .staleSharingSnapshot: "古い共有データを適用できません"
         }
     }
 }
@@ -284,6 +290,143 @@ public final class LocalStore {
             request.fetchLimit = 1
             guard let settings = try context.fetch(request).first else { throw LocalStoreError.corruptedStore }
             settings.setValue(value, forKey: "last_preset_version_check_local_date")
+            try saveTransaction()
+        }
+    }
+
+    public func hasLocalUserChanges() throws -> Bool {
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "AppSettings")
+            request.fetchLimit = 1
+            guard let settings = try context.fetch(request).first,
+                  let changed = settings.value(forKey: "has_local_user_changes") as? Bool else {
+                throw LocalStoreError.corruptedStore
+            }
+            return changed
+        }
+    }
+
+    public func sharingWorkspaceID() throws -> UUID? {
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "SharingState")
+            request.fetchLimit = 2
+            let states = try context.fetch(request)
+            guard states.count <= 1 else { throw LocalStoreError.corruptedStore }
+            guard let value = states.first?.value(forKey: "workspace_id") as? String else { return nil }
+            guard let id = UUID(uuidString: value), id.uuidString.lowercased() == value else {
+                throw LocalStoreError.corruptedStore
+            }
+            return id
+        }
+    }
+
+    public func sharingLifecycleState() throws -> SharingLifecycleState? {
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "SharingState")
+            request.fetchLimit = 2
+            let states = try context.fetch(request)
+            guard states.count <= 1 else { throw LocalStoreError.corruptedStore }
+            guard let raw = states.first?.value(forKey: "lifecycle_state") as? String else { return nil }
+            guard let state = SharingLifecycleState(rawValue: raw) else { throw LocalStoreError.corruptedStore }
+            return state
+        }
+    }
+
+    public func sharingMembers() throws -> [SharedMember] {
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "SharingMember")
+            request.sortDescriptors = [NSSortDescriptor(key: "membership_id", ascending: true)]
+            return try context.fetch(request).map { object in
+                guard let membershipID = object.value(forKey: "membership_id") as? String,
+                      let id = UUID(uuidString: membershipID), id.uuidString.lowercased() == membershipID,
+                      let roleValue = object.value(forKey: "role") as? String,
+                      let role = SharingRole(rawValue: roleValue),
+                      let label = object.value(forKey: "label") as? String else {
+                    throw LocalStoreError.corruptedStore
+                }
+                return SharedMember(id: id, role: role, label: label)
+            }
+        }
+    }
+
+    public func replaceSharedSnapshot(_ snapshot: ValidatedSharingSnapshot, replacingLocalData: Bool = false) throws {
+        try context.performAndWait {
+            let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingState")
+            stateRequest.fetchLimit = 2
+            let states = try context.fetch(stateRequest)
+            guard states.count <= 1 else { throw LocalStoreError.corruptedStore }
+            if let existingState = states.first {
+                guard let workspaceID = existingState.value(forKey: "workspace_id") as? String else {
+                    throw LocalStoreError.corruptedStore
+                }
+                guard workspaceID == snapshot.workspaceID.uuidString.lowercased() || replacingLocalData else {
+                    throw LocalStoreError.workspaceMismatch
+                }
+                if workspaceID == snapshot.workspaceID.uuidString.lowercased(),
+                   let revision = existingState.value(forKey: "workspace_revision") as? Int64,
+                   snapshot.workspaceRevision < revision {
+                    throw LocalStoreError.staleSharingSnapshot
+                }
+            } else {
+                let settingsRequest = NSFetchRequest<NSManagedObject>(entityName: "AppSettings")
+                settingsRequest.fetchLimit = 1
+                guard let settings = try context.fetch(settingsRequest).first else { throw LocalStoreError.corruptedStore }
+                let hasChanges = settings.value(forKey: "has_local_user_changes") as? Bool ?? true
+                guard !hasChanges || replacingLocalData else {
+                    throw LocalStoreError.localDataReplacementRequiresConfirmation
+                }
+            }
+
+            let subscriptionRequest = NSFetchRequest<NSManagedObject>(entityName: "Subscription")
+            for object in try context.fetch(subscriptionRequest) { context.delete(object) }
+            let categoryRequest = NSFetchRequest<NSManagedObject>(entityName: "Category")
+            for object in try context.fetch(categoryRequest) { context.delete(object) }
+            let memberRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingMember")
+            for object in try context.fetch(memberRequest) { context.delete(object) }
+
+            var categoryObjects: [UUID: NSManagedObject] = [:]
+            for category in snapshot.categories {
+                let object = NSEntityDescription.insertNewObject(forEntityName: "Category", into: context)
+                object.setValue(category.id, forKey: "id")
+                object.setValue(category.name, forKey: "name")
+                object.setValue(category.color, forKey: "color")
+                object.setValue(category.revision, forKey: "server_revision")
+                object.setValue(category.createdAt, forKey: "created_at")
+                object.setValue(category.updatedAt, forKey: "updated_at")
+                categoryObjects[category.id] = object
+            }
+            for shared in snapshot.subscriptions {
+                let item = shared.item
+                let object = NSEntityDescription.insertNewObject(forEntityName: "Subscription", into: context)
+                object.setValue(item.id, forKey: "id")
+                object.setValue(item.name, forKey: "service_name")
+                object.setValue(item.cycle.rawValue, forKey: "billing_cycle")
+                object.setValue(item.amount.minorUnits, forKey: "amount")
+                object.setValue(item.amount.currency.rawValue, forKey: "currency")
+                object.setValue(item.status.rawValue, forKey: "status")
+                object.setValue(shared.revision, forKey: "server_revision")
+                object.setValue(shared.createdAt, forKey: "created_at")
+                object.setValue(shared.updatedAt, forKey: "updated_at")
+                if let categoryID = item.categoryID {
+                    guard let category = categoryObjects[categoryID] else { throw LocalStoreError.corruptedStore }
+                    object.setValue(category, forKey: "category")
+                }
+            }
+            for member in snapshot.members {
+                let object = NSEntityDescription.insertNewObject(forEntityName: "SharingMember", into: context)
+                object.setValue(member.id.uuidString.lowercased(), forKey: "membership_id")
+                object.setValue(member.role.rawValue, forKey: "role")
+                object.setValue(member.label, forKey: "label")
+            }
+
+            let state = states.first ?? NSEntityDescription.insertNewObject(forEntityName: "SharingState", into: context)
+            state.setValue(Int64(1), forKey: "state_id")
+            state.setValue(snapshot.workspaceID.uuidString.lowercased(), forKey: "workspace_id")
+            state.setValue(snapshot.selfMembershipID.uuidString.lowercased(), forKey: "self_membership_id")
+            state.setValue(snapshot.selfRole.rawValue, forKey: "role")
+            state.setValue(snapshot.workspaceRevision, forKey: "workspace_revision")
+            state.setValue(snapshot.lifecycleState.rawValue, forKey: "lifecycle_state")
+            state.setValue(Int64(Date().timeIntervalSince1970 * 1_000), forKey: "last_sync_succeeded_at")
             try saveTransaction()
         }
     }

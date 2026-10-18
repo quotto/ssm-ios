@@ -72,4 +72,28 @@
             </uniquenessConstraint>
         </uniquenessConstraints>
     </entity>
+    <entity name="SharingState" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="last_sync_succeeded_at" optional="YES" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="lifecycle_state" optional="NO" attributeType="String" />
+        <attribute name="role" optional="NO" attributeType="String" />
+        <attribute name="self_membership_id" optional="NO" attributeType="String" />
+        <attribute name="state_id" optional="NO" attributeType="Integer 64" defaultValueString="1" usesScalarValueType="YES" />
+        <attribute name="workspace_id" optional="NO" attributeType="String" />
+        <attribute name="workspace_revision" optional="NO" attributeType="Integer 64" usesScalarValueType="YES" />
+        <uniquenessConstraints>
+            <uniquenessConstraint>
+                <constraint value="state_id" />
+            </uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
+    <entity name="SharingMember" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="label" optional="NO" attributeType="String" />
+        <attribute name="membership_id" optional="NO" attributeType="String" />
+        <attribute name="role" optional="NO" attributeType="String" />
+        <uniquenessConstraints>
+            <uniquenessConstraint>
+                <constraint value="membership_id" />
+            </uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
 </model>

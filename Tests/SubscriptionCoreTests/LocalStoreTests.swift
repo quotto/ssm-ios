@@ -111,4 +111,55 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertEqual(try store.lastPresetCheckLocalDate(), "2026-10-18")
         XCTAssertNil(try store.presetSnapshot())
     }
+
+    func testApplyingSharedSnapshotRequiresLocalReplacementApprovalAndPreservesSettings() throws {
+        let store = try LocalStore(inMemory: true)
+        try store.setExchangeRate(172)
+        let local = Subscription(name: "端末の登録", cycle: .monthly, amount: try .init(minorUnits: 500, currency: .jpy))
+        try store.add(local)
+        let shared = try makeSharedSnapshot(revision: 5)
+
+        XCTAssertThrowsError(try store.replaceSharedSnapshot(shared)) { error in
+            XCTAssertEqual(error as? LocalStoreError, .localDataReplacementRequiresConfirmation)
+        }
+        XCTAssertEqual(try store.subscriptions(), [local])
+        XCTAssertNil(try store.sharingWorkspaceID())
+
+        try store.replaceSharedSnapshot(shared, replacingLocalData: true)
+
+        XCTAssertEqual(try store.subscriptions().map(\.id), [UUID(uuidString: "33333333-3333-4333-8333-333333333333")!])
+        XCTAssertEqual(try store.categories().map(\.color), ["#42A5F5"])
+        XCTAssertEqual(try store.exchangeRate(), 172)
+        XCTAssertEqual(try store.sharingWorkspaceID(), UUID(uuidString: "00000000-0000-4000-8000-000000000001"))
+        XCTAssertEqual(try store.sharingLifecycleState(), .sharedOwner)
+        XCTAssertEqual(try store.sharingMembers().count, 1)
+        XCTAssertTrue(try store.hasLocalUserChanges())
+    }
+
+    func testSharedSnapshotCannotSilentlySwitchWorkspaceOrMoveBackwards() throws {
+        let store = try LocalStore(inMemory: true)
+        let current = try makeSharedSnapshot(revision: 5)
+        try store.replaceSharedSnapshot(current)
+        let differentWorkspace = try makeSharedSnapshot(revision: 8, workspaceID: "00000000-0000-4000-8000-000000000002")
+        XCTAssertThrowsError(try store.replaceSharedSnapshot(differentWorkspace)) { error in
+            XCTAssertEqual(error as? LocalStoreError, .workspaceMismatch)
+        }
+        let older = try makeSharedSnapshot(revision: 4)
+        XCTAssertThrowsError(try store.replaceSharedSnapshot(older)) { error in
+            XCTAssertEqual(error as? LocalStoreError, .staleSharingSnapshot)
+        }
+        XCTAssertEqual(try store.sharingWorkspaceID(), current.workspaceID)
+        XCTAssertEqual(try store.subscriptions().first?.name, "共有登録")
+    }
+
+    private func makeSharedSnapshot(revision: Int64, workspaceID: String = "00000000-0000-4000-8000-000000000001") throws -> ValidatedSharingSnapshot {
+        let snapshot = SharingSnapshotInput(
+            workspaceID: workspaceID,
+            workspaceRevision: revision,
+            members: [SharingMemberInput(membershipID: "11111111-1111-4111-8111-111111111111", role: "OWNER", label: "オーナー")],
+            categories: [SharingCategoryInput(id: "22222222-2222-4222-8222-222222222222", name: "動画", color: "#42a5f5", revision: 1, createdAt: 10, updatedAt: 20)],
+            subscriptions: [SharingSubscriptionInput(id: "33333333-3333-4333-8333-333333333333", serviceName: "共有登録", billingCycle: "MONTHLY", amount: 1_200, currency: "JPY", categoryID: "22222222-2222-4222-8222-222222222222", status: "ACTIVE", revision: 1, createdAt: 10, updatedAt: 20)]
+        )
+        return try ValidatedSharingSnapshot(snapshot: snapshot, selfMembership: SharingSelfMembershipInput(membershipID: "11111111-1111-4111-8111-111111111111", role: "OWNER"))
+    }
 }
