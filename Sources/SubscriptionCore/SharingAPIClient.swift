@@ -1,5 +1,11 @@
 import Foundation
 
+public struct SharingUploadStartResponse: Equatable, Sendable {
+    public let workspaceID: UUID
+    public let uploadID: UUID
+    public let expiresAt: Int64
+}
+
 public enum SharingAPIError: Error, Equatable, LocalizedError {
     case invalidBaseURL
     case missingIDToken
@@ -36,7 +42,14 @@ public enum SharingAPIError: Error, Equatable, LocalizedError {
     }
 }
 
-public final class SharingAPIClient {
+public protocol SharingUploadAPI: Sendable {
+    func fetchWorkspace(workspaceHint: UUID?) async throws -> ValidatedSharingSnapshot
+    func startWorkspaceUpload(plan: SharingUploadPlan, mutationID: UUID) async throws -> SharingUploadStartResponse
+    func upload(_ chunk: SharingUploadChunk, workspaceID: UUID, uploadID: UUID) async throws
+    func activateWorkspaceUpload(workspaceID: UUID, uploadID: UUID, mutationID: UUID) async throws -> ValidatedSharingSnapshot
+}
+
+public final class SharingAPIClient: SharingUploadAPI, @unchecked Sendable {
     private let baseURL: URL
     private let tokenProvider: any IDTokenProvider
     private let session: URLSession
@@ -67,6 +80,54 @@ public final class SharingAPIClient {
             throw SharingAPIError.invalidResponse
         } catch let error as SharingAPIError {
             throw error
+        } catch {
+            throw SharingAPIError.invalidResponse
+        }
+    }
+
+    public func startWorkspaceUpload(plan: SharingUploadPlan, mutationID: UUID) async throws -> SharingUploadStartResponse {
+        let body = try JSONSerialization.data(withJSONObject: [
+            "categoryCount": plan.categoryCount,
+            "subscriptionCount": plan.subscriptionCount,
+            "checksum": plan.checksum
+        ], options: [.sortedKeys])
+        let data = try await sendRequest(
+            path: "/v1/sharing/workspaces",
+            method: "POST",
+            body: body,
+            mutationID: mutationID,
+            expectedStatusCodes: [201]
+        )
+        do {
+            return try JSONDecoder().decode(SharingUploadStartDTO.self, from: data).response
+        } catch {
+            throw SharingAPIError.invalidResponse
+        }
+    }
+
+    public func upload(_ chunk: SharingUploadChunk, workspaceID: UUID, uploadID: UUID) async throws {
+        let kindPath = chunk.kind == .category ? "categories" : "subscriptions"
+        let data = try await sendRequest(
+            path: "/v1/sharing/workspaces/\(workspaceID.uuidString.lowercased())/uploads/\(uploadID.uuidString.lowercased())/\(kindPath)/\(chunk.index)",
+            method: "PUT",
+            body: chunk.body,
+            mutationID: chunk.mutationID,
+            expectedStatusCodes: [200]
+        )
+        do { try JSONDecoder().decode(UploadProgressDTO.self, from: data).validate() }
+        catch { throw SharingAPIError.invalidResponse }
+    }
+
+    public func activateWorkspaceUpload(workspaceID: UUID, uploadID: UUID, mutationID: UUID) async throws -> ValidatedSharingSnapshot {
+        let data = try await sendRequest(
+            path: "/v1/sharing/workspaces/\(workspaceID.uuidString.lowercased())/uploads/\(uploadID.uuidString.lowercased())/activate",
+            method: "POST",
+            mutationID: mutationID,
+            expectedStatusCodes: [201]
+        )
+        do {
+            let envelope = try JSONDecoder().decode(WorkspaceStateDTO.self, from: data)
+            return try ValidatedSharingSnapshot(snapshot: envelope.snapshot.input, selfMembership: envelope.selfMembership.input)
         } catch {
             throw SharingAPIError.invalidResponse
         }
@@ -106,7 +167,8 @@ public final class SharingAPIClient {
         method: String,
         body: Data? = nil,
         mutationID: UUID? = nil,
-        workspaceHint: UUID? = nil
+        workspaceHint: UUID? = nil,
+        expectedStatusCodes: Set<Int> = [200]
     ) async throws -> Data {
         let token: String
         do { token = try await tokenProvider.validIDToken() }
@@ -132,7 +194,7 @@ public final class SharingAPIClient {
         do { (data, response) = try await session.data(for: request) }
         catch { throw SharingAPIError.transportFailure }
         guard let httpResponse = response as? HTTPURLResponse else { throw SharingAPIError.invalidResponse }
-        guard httpResponse.statusCode == 200 else {
+        guard expectedStatusCodes.contains(httpResponse.statusCode) else {
             if httpResponse.statusCode == 401 { throw SharingAPIError.unauthorized }
             if httpResponse.statusCode == 503 { throw SharingAPIError.serviceUnavailable }
             let code = Self.errorCode(from: data)
@@ -172,6 +234,47 @@ private struct WorkspaceStateDTO: Decodable {
         try container.requireKeys(["snapshot", "selfMembership"])
         snapshot = try container.decode(WorkspaceSnapshotDTO.self, forKey: .init("snapshot"))
         selfMembership = try container.decode(SelfMembershipDTO.self, forKey: .init("selfMembership"))
+    }
+}
+
+private struct SharingUploadStartDTO: Decodable {
+    let workspaceId: String
+    let uploadId: String
+    let expiresAt: Int64
+
+    var response: SharingUploadStartResponse {
+        get throws {
+            guard let workspaceID = UUID(uuidString: workspaceId),
+                  workspaceID.uuidString.lowercased() == workspaceId,
+                  let uploadID = UUID(uuidString: uploadId),
+                  uploadID.uuidString.lowercased() == uploadId,
+                  expiresAt > 0 else { throw SharingAPIError.invalidResponse }
+            return SharingUploadStartResponse(workspaceID: workspaceID, uploadID: uploadID, expiresAt: expiresAt)
+        }
+    }
+
+    enum CodingKeys: String, CodingKey { case workspaceId, uploadId, expiresAt }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: SharingCodingKey.self)
+        try container.requireKeys(["workspaceId", "uploadId", "expiresAt"])
+        workspaceId = try container.decode(String.self, forKey: .init("workspaceId"))
+        uploadId = try container.decode(String.self, forKey: .init("uploadId"))
+        expiresAt = try container.decode(Int64.self, forKey: .init("expiresAt"))
+    }
+}
+
+private struct UploadProgressDTO: Decodable {
+    let accepted: Bool
+
+    func validate() throws {
+        guard accepted else { throw SharingAPIError.invalidResponse }
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: SharingCodingKey.self)
+        try container.requireKeys(["accepted"])
+        accepted = try container.decode(Bool.self, forKey: .init("accepted"))
     }
 }
 

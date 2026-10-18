@@ -11,6 +11,10 @@ public enum LocalStoreError: Error, Equatable, LocalizedError {
     case localDataReplacementRequiresConfirmation
     case workspaceMismatch
     case staleSharingSnapshot
+    case sharingAlreadyActive
+    case sharingOperationInProgress
+    case sharedDataReadOnly
+    case sharingUploadExpired
 
     public var errorDescription: String? {
         switch self {
@@ -23,6 +27,10 @@ public enum LocalStoreError: Error, Equatable, LocalizedError {
         case .localDataReplacementRequiresConfirmation: "端末内の登録を置き換える前に確認が必要です"
         case .workspaceMismatch: "別の共有データが保存されています。確認が必要です"
         case .staleSharingSnapshot: "古い共有データを適用できません"
+        case .sharingAlreadyActive: "すでに共有中です"
+        case .sharingOperationInProgress: "共有処理が完了していません"
+        case .sharedDataReadOnly: "共有中の変更にはサーバー同期が必要です"
+        case .sharingUploadExpired: "共有開始の有効期限が切れました。端末内のデータは残っています"
         }
     }
 }
@@ -306,6 +314,18 @@ public final class LocalStore {
         }
     }
 
+    public func recordSharingConsent(version: String, consentedAt: Int64) throws {
+        guard !version.isEmpty, version.utf8.count <= 64, consentedAt > 0 else { throw LocalStoreError.corruptedStore }
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "AppSettings")
+            request.fetchLimit = 1
+            guard let settings = try context.fetch(request).first else { throw LocalStoreError.corruptedStore }
+            settings.setValue(version, forKey: "sharing_consent_version")
+            settings.setValue(consentedAt, forKey: "sharing_consent_at_epoch_millis")
+            try saveTransaction()
+        }
+    }
+
     public func sharingWorkspaceID() throws -> UUID? {
         try context.performAndWait {
             let request = NSFetchRequest<NSManagedObject>(entityName: "SharingState")
@@ -346,6 +366,207 @@ public final class LocalStore {
                 }
                 return SharedMember(id: id, role: role, label: label)
             }
+        }
+    }
+
+    public func beginSharingUpload(
+        plan: SharingUploadPlan,
+        createMutationID: UUID,
+        activateMutationID: UUID,
+        createdAt: Int64 = Int64(Date().timeIntervalSince1970 * 1_000)
+    ) throws {
+        let allMutationIDs = [createMutationID, activateMutationID] + plan.categoryChunks.map(\.mutationID) + plan.subscriptionChunks.map(\.mutationID)
+        guard Set(allMutationIDs).count == allMutationIDs.count else { throw LocalStoreError.corruptedStore }
+        try context.performAndWait {
+            let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingState")
+            stateRequest.fetchLimit = 1
+            guard try context.fetch(stateRequest).isEmpty else { throw LocalStoreError.sharingAlreadyActive }
+            let operationRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
+            operationRequest.fetchLimit = 1
+            guard try context.fetch(operationRequest).isEmpty else { throw LocalStoreError.sharingOperationInProgress }
+
+            let localCategories = try readCategoriesInContext()
+            let localSubscriptions = try readSubscriptionsInContext()
+            guard localCategories == plan.categories, localSubscriptions == plan.subscriptions else {
+                throw LocalStoreError.corruptedStore
+            }
+
+            for category in plan.categories {
+                let row = NSEntityDescription.insertNewObject(forEntityName: "SharingUploadCategory", into: context)
+                row.setValue(category.id.uuidString.lowercased(), forKey: "id")
+                row.setValue(category.name, forKey: "name")
+                row.setValue(category.color, forKey: "color")
+            }
+            for item in plan.subscriptions {
+                let row = NSEntityDescription.insertNewObject(forEntityName: "SharingUploadSubscription", into: context)
+                row.setValue(item.id.uuidString.lowercased(), forKey: "id")
+                row.setValue(item.name, forKey: "service_name")
+                row.setValue(item.cycle.rawValue, forKey: "billing_cycle")
+                row.setValue(item.amount.minorUnits, forKey: "amount")
+                row.setValue(item.amount.currency.rawValue, forKey: "currency")
+                row.setValue(item.status.rawValue, forKey: "status")
+                if let categoryID = item.categoryID {
+                    guard plan.categories.contains(where: { $0.id == categoryID }) else { throw LocalStoreError.corruptedStore }
+                    row.setValue(categoryID.uuidString.lowercased(), forKey: "category_id")
+                }
+            }
+            let operation = NSEntityDescription.insertNewObject(forEntityName: "SharingOperation", into: context)
+            operation.setValue(Int64(1), forKey: "operation_id")
+            operation.setValue("START_UPLOAD", forKey: "operation_type")
+            operation.setValue(createMutationID.uuidString.lowercased(), forKey: "create_mutation_id")
+            operation.setValue(plan.checksum, forKey: "checksum")
+            operation.setValue(Int64(plan.categoryChunks.count), forKey: "category_chunk_count")
+            operation.setValue(Int64(plan.subscriptionChunks.count), forKey: "subscription_chunk_count")
+            operation.setValue(activateMutationID.uuidString.lowercased(), forKey: "activate_mutation_id")
+            operation.setValue(createdAt, forKey: "created_at")
+            for chunk in plan.categoryChunks + plan.subscriptionChunks {
+                let row = NSEntityDescription.insertNewObject(forEntityName: "SharingUploadChunk", into: context)
+                row.setValue(chunk.kind.rawValue, forKey: "kind")
+                row.setValue(Int64(chunk.index), forKey: "chunk_index")
+                row.setValue(chunk.mutationID.uuidString.lowercased(), forKey: "mutation_id")
+                row.setValue("PENDING", forKey: "state")
+            }
+            try saveTransaction()
+        }
+    }
+
+    public func sharingUploadRecovery() throws -> SharingUploadRecovery? {
+        try context.performAndWait {
+            let operationRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
+            operationRequest.fetchLimit = 2
+            let operations = try context.fetch(operationRequest)
+            guard operations.count <= 1 else { throw LocalStoreError.corruptedStore }
+            guard let operation = operations.first else { return nil }
+            guard operation.value(forKey: "operation_type") as? String == "START_UPLOAD",
+                  let createValue = operation.value(forKey: "create_mutation_id") as? String,
+                  let createMutationID = Self.canonicalUUID(createValue),
+                  let activateValue = operation.value(forKey: "activate_mutation_id") as? String,
+                  let activateMutationID = Self.canonicalUUID(activateValue) else { throw LocalStoreError.corruptedStore }
+            let workspaceID = try Self.optionalCanonicalUUID(operation.value(forKey: "workspace_id") as? String)
+            let uploadID = try Self.optionalCanonicalUUID(operation.value(forKey: "upload_id") as? String)
+            let expiresAt = operation.value(forKey: "expires_at") as? Int64
+
+            let categoryRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingUploadCategory")
+            categoryRequest.sortDescriptors = [NSSortDescriptor(key: "id", ascending: true)]
+            let categories = try context.fetch(categoryRequest).map { row -> Category in
+                guard let idString = row.value(forKey: "id") as? String,
+                      let id = Self.canonicalUUID(idString),
+                      let name = row.value(forKey: "name") as? String,
+                      let color = row.value(forKey: "color") as? String else { throw LocalStoreError.corruptedStore }
+                return try Category(id: id, name: name, color: color)
+            }
+            let subscriptionRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingUploadSubscription")
+            subscriptionRequest.sortDescriptors = [NSSortDescriptor(key: "id", ascending: true)]
+            let subscriptions = try context.fetch(subscriptionRequest).map { row -> Subscription in
+                guard let idString = row.value(forKey: "id") as? String,
+                      let id = Self.canonicalUUID(idString),
+                      let name = row.value(forKey: "service_name") as? String,
+                      let cycleValue = row.value(forKey: "billing_cycle") as? String,
+                      let cycle = BillingCycle(rawValue: cycleValue),
+                      let amount = row.value(forKey: "amount") as? Int64,
+                      let currencyValue = row.value(forKey: "currency") as? String,
+                      let currency = Currency(rawValue: currencyValue),
+                      let statusValue = row.value(forKey: "status") as? String,
+                      let status = SubscriptionStatus(rawValue: statusValue) else { throw LocalStoreError.corruptedStore }
+                let categoryID = try Self.optionalCanonicalUUID(row.value(forKey: "category_id") as? String)
+                return Subscription(id: id, name: name, cycle: cycle, amount: try SubscriptionAmount(minorUnits: amount, currency: currency), categoryID: categoryID, status: status)
+            }
+            let chunkRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingUploadChunk")
+            let rows = try context.fetch(chunkRequest)
+            let chunks = try rows.map { row -> PersistedSharingUploadChunk in
+                guard let kindValue = row.value(forKey: "kind") as? String,
+                      let kind = SharingUploadKind(rawValue: kindValue),
+                      let indexValue = row.value(forKey: "chunk_index") as? Int64,
+                      indexValue >= 0, indexValue <= Int64(Int.max),
+                      let mutationValue = row.value(forKey: "mutation_id") as? String,
+                      let mutationID = Self.canonicalUUID(mutationValue),
+                      let state = row.value(forKey: "state") as? String,
+                      state == "PENDING" || state == "SENDING" || state == "ACCEPTED" else { throw LocalStoreError.corruptedStore }
+                return PersistedSharingUploadChunk(kind: kind, index: Int(indexValue), mutationID: mutationID, accepted: state == "ACCEPTED")
+            }.sorted {
+                if $0.kind != $1.kind { return $0.kind == .category }
+                return $0.index < $1.index
+            }
+            let categoryChunkCount = operation.value(forKey: "category_chunk_count") as? Int64
+            let subscriptionChunkCount = operation.value(forKey: "subscription_chunk_count") as? Int64
+            guard let categoryChunkCount, categoryChunkCount >= 0,
+                  let subscriptionChunkCount, subscriptionChunkCount >= 0,
+                  categoryChunkCount + subscriptionChunkCount == Int64(chunks.count),
+                  chunks.filter({ $0.kind == .category }).map(\.index) == Array(0..<Int(categoryChunkCount)),
+                  chunks.filter({ $0.kind == .subscription }).map(\.index) == Array(0..<Int(subscriptionChunkCount)) else {
+                throw LocalStoreError.corruptedStore
+            }
+            let mutationIDs = chunks.map(\.mutationID)
+            guard Set([createMutationID, activateMutationID] + mutationIDs).count == 2 + mutationIDs.count else {
+                throw LocalStoreError.corruptedStore
+            }
+            var mutationIndex = 0
+            let plan = try SharingUploadPlan(categories: categories, subscriptions: subscriptions) {
+                defer { mutationIndex += 1 }
+                return mutationIndex < mutationIDs.count ? mutationIDs[mutationIndex] : UUID()
+            }
+            guard mutationIndex == mutationIDs.count,
+                  plan.checksum == (operation.value(forKey: "checksum") as? String),
+                  Int64(plan.categoryChunks.count) == categoryChunkCount,
+                  Int64(plan.subscriptionChunks.count) == subscriptionChunkCount else {
+                throw LocalStoreError.corruptedStore
+            }
+            return SharingUploadRecovery(
+                plan: plan,
+                createMutationID: createMutationID,
+                workspaceID: workspaceID,
+                uploadID: uploadID,
+                expiresAt: expiresAt,
+                activateMutationID: activateMutationID,
+                acceptedChunks: Set(chunks.filter(\.accepted).map { SharingUploadRecovery.chunkKey(kind: $0.kind, index: $0.index) })
+            )
+        }
+    }
+
+    public func recordSharingUploadStart(workspaceID: UUID, uploadID: UUID, expiresAt: Int64, createMutationID: UUID) throws {
+        guard expiresAt > 0 else { throw LocalStoreError.corruptedStore }
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
+            request.fetchLimit = 1
+            guard let operation = try context.fetch(request).first,
+                  operation.value(forKey: "create_mutation_id") as? String == createMutationID.uuidString.lowercased(),
+                  operation.value(forKey: "workspace_id") == nil,
+                  operation.value(forKey: "upload_id") == nil else { throw LocalStoreError.corruptedStore }
+            operation.setValue(workspaceID.uuidString.lowercased(), forKey: "workspace_id")
+            operation.setValue(uploadID.uuidString.lowercased(), forKey: "upload_id")
+            operation.setValue(expiresAt, forKey: "expires_at")
+            try saveTransaction()
+        }
+    }
+
+    public func setSharingUploadChunkState(kind: SharingUploadKind, index: Int, state: String) throws {
+        guard index >= 0, ["PENDING", "SENDING", "ACCEPTED"].contains(state) else { throw LocalStoreError.corruptedStore }
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "SharingUploadChunk")
+            request.predicate = NSPredicate(format: "kind == %@ AND chunk_index == %lld", kind.rawValue, Int64(index))
+            request.fetchLimit = 2
+            guard let chunk = try context.fetch(request).first else { throw LocalStoreError.corruptedStore }
+            chunk.setValue(state, forKey: "state")
+            try saveTransaction()
+        }
+    }
+
+    public func clearExpiredSharingUpload(createMutationID: UUID, now: Int64 = Int64(Date().timeIntervalSince1970 * 1_000)) throws {
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
+            request.fetchLimit = 2
+            let operations = try context.fetch(request)
+            guard operations.count == 1,
+                  let operation = operations.first,
+                  operation.value(forKey: "operation_type") as? String == "START_UPLOAD",
+                  operation.value(forKey: "create_mutation_id") as? String == createMutationID.uuidString.lowercased(),
+                  let expiresAt = operation.value(forKey: "expires_at") as? Int64,
+                  expiresAt <= now - 10 * 60 * 1_000 else { throw LocalStoreError.corruptedStore }
+            let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingState")
+            stateRequest.fetchLimit = 1
+            guard try context.fetch(stateRequest).isEmpty else { throw LocalStoreError.sharingAlreadyActive }
+            try deleteSharingUploadRowsInContext()
+            try saveTransaction()
         }
     }
 
@@ -427,6 +648,11 @@ public final class LocalStore {
             state.setValue(snapshot.workspaceRevision, forKey: "workspace_revision")
             state.setValue(snapshot.lifecycleState.rawValue, forKey: "lifecycle_state")
             state.setValue(Int64(Date().timeIntervalSince1970 * 1_000), forKey: "last_sync_succeeded_at")
+            let settingsRequest = NSFetchRequest<NSManagedObject>(entityName: "AppSettings")
+            settingsRequest.fetchLimit = 1
+            guard let settings = try context.fetch(settingsRequest).first else { throw LocalStoreError.corruptedStore }
+            settings.setValue(false, forKey: "has_local_user_changes")
+            try deleteSharingUploadRowsInContext()
             try saveTransaction()
         }
     }
@@ -435,6 +661,7 @@ public final class LocalStore {
     public func addCategory(name: String, color: String) throws -> Category {
         let category = try Category(name: name, color: color)
         try context.performAndWait {
+            try ensureLocalEditingAllowed()
             let countRequest = NSFetchRequest<NSManagedObject>(entityName: "Category")
             guard try context.count(for: countRequest) < categoryLimit else {
                 throw LocalStoreError.categoryLimitReached
@@ -459,6 +686,7 @@ public final class LocalStore {
         let name = try ValidatedName(subscription.name).value
         _ = try SubscriptionAmount(minorUnits: subscription.amount.minorUnits, currency: subscription.amount.currency)
         try context.performAndWait {
+            try ensureLocalEditingAllowed()
             let request = NSFetchRequest<NSManagedObject>(entityName: "Subscription")
             guard try context.count(for: request) < subscriptionLimit else {
                 throw LocalStoreError.subscriptionLimitReached
@@ -491,6 +719,7 @@ public final class LocalStore {
 
     public func deleteSubscription(id: UUID) throws {
         try context.performAndWait {
+            try ensureLocalEditingAllowed()
             let object = try object(entity: "Subscription", id: id)
             context.delete(object)
             markLocalChange()
@@ -502,6 +731,7 @@ public final class LocalStore {
         let name = try ValidatedName(subscription.name).value
         _ = try SubscriptionAmount(minorUnits: subscription.amount.minorUnits, currency: subscription.amount.currency)
         try context.performAndWait {
+            try ensureLocalEditingAllowed()
             let object = try object(entity: "Subscription", id: subscription.id)
             var categoryObject: NSManagedObject?
             if let categoryID = subscription.categoryID {
@@ -526,6 +756,7 @@ public final class LocalStore {
     public func updateCategory(id: UUID, name: String, color: String) throws -> Category {
         let updated = try Category(id: id, name: name, color: color)
         try context.performAndWait {
+            try ensureLocalEditingAllowed()
             let object = try object(entity: "Category", id: id)
             let request = NSFetchRequest<NSManagedObject>(entityName: "Category")
             request.predicate = NSPredicate(format: "name == %@ AND id != %@", updated.name, id as CVarArg)
@@ -541,6 +772,7 @@ public final class LocalStore {
 
     public func deleteCategory(id: UUID) throws {
         try context.performAndWait {
+            try ensureLocalEditingAllowed()
             let object = try object(entity: "Category", id: id)
             context.delete(object)
             markLocalChange()
@@ -554,6 +786,63 @@ public final class LocalStore {
         request.fetchLimit = 1
         guard let object = try context.fetch(request).first else { throw LocalStoreError.corruptedStore }
         return object
+    }
+
+    private func ensureLocalEditingAllowed() throws {
+        let operationRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
+        operationRequest.fetchLimit = 1
+        if try context.count(for: operationRequest) > 0 { throw LocalStoreError.sharingOperationInProgress }
+        let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingState")
+        stateRequest.fetchLimit = 1
+        if try context.count(for: stateRequest) > 0 { throw LocalStoreError.sharedDataReadOnly }
+    }
+
+    private func readCategoriesInContext() throws -> [Category] {
+        let request = NSFetchRequest<NSManagedObject>(entityName: "Category")
+        request.sortDescriptors = [NSSortDescriptor(key: "id", ascending: true)]
+        return try context.fetch(request).map { row in
+            guard let id = row.value(forKey: "id") as? UUID,
+                  let name = row.value(forKey: "name") as? String,
+                  let color = row.value(forKey: "color") as? String else { throw LocalStoreError.corruptedStore }
+            return try Category(id: id, name: name, color: color)
+        }
+    }
+
+    private func readSubscriptionsInContext() throws -> [Subscription] {
+        let request = NSFetchRequest<NSManagedObject>(entityName: "Subscription")
+        request.sortDescriptors = [NSSortDescriptor(key: "id", ascending: true)]
+        return try context.fetch(request).map { row in
+            guard let id = row.value(forKey: "id") as? UUID,
+                  let name = row.value(forKey: "service_name") as? String,
+                  let cycleRaw = row.value(forKey: "billing_cycle") as? String,
+                  let cycle = BillingCycle(rawValue: cycleRaw),
+                  let currencyRaw = row.value(forKey: "currency") as? String,
+                  let currency = Currency(rawValue: currencyRaw),
+                  let statusRaw = row.value(forKey: "status") as? String,
+                  let status = SubscriptionStatus(rawValue: statusRaw) else { throw LocalStoreError.corruptedStore }
+            let amount = try SubscriptionAmount(minorUnits: row.value(forKey: "amount") as? Int64 ?? -1, currency: currency)
+            let category = row.value(forKey: "category") as? NSManagedObject
+            let categoryID = category?.value(forKey: "id") as? UUID
+            return Subscription(id: id, name: name, cycle: cycle, amount: amount, categoryID: categoryID, status: status)
+        }
+    }
+
+    private func deleteSharingUploadRowsInContext() throws {
+        for entityName in ["SharingOperation", "SharingUploadCategory", "SharingUploadSubscription", "SharingUploadChunk"] {
+            let request = NSFetchRequest<NSManagedObject>(entityName: entityName)
+            for row in try context.fetch(request) { context.delete(row) }
+        }
+    }
+
+    private static func canonicalUUID(_ value: String) -> UUID? {
+        guard let uuid = UUID(uuidString: value), uuid.uuidString.lowercased() == value else { return nil }
+        return uuid
+    }
+
+    private static func optionalCanonicalUUID(_ value: String?) throws -> UUID? {
+        guard let value else { return nil }
+        guard let uuid = canonicalUUID(value) else { throw LocalStoreError.corruptedStore }
+        return uuid
     }
 
     private func markLocalChange() {

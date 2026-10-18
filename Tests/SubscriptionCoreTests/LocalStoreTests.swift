@@ -133,7 +133,7 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertEqual(try store.sharingWorkspaceID(), UUID(uuidString: "00000000-0000-4000-8000-000000000001"))
         XCTAssertEqual(try store.sharingLifecycleState(), .sharedOwner)
         XCTAssertEqual(try store.sharingMembers().count, 1)
-        XCTAssertTrue(try store.hasLocalUserChanges())
+        XCTAssertFalse(try store.hasLocalUserChanges())
     }
 
     func testSharedSnapshotCannotSilentlySwitchWorkspaceOrMoveBackwards() throws {
@@ -150,6 +150,74 @@ final class LocalStoreTests: XCTestCase {
         }
         XCTAssertEqual(try store.sharingWorkspaceID(), current.workspaceID)
         XCTAssertEqual(try store.subscriptions().first?.name, "共有登録")
+    }
+
+    func testSharingUploadSnapshotAndMutationIDsSurviveStoreReopen() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("store.sqlite")
+        let original = try LocalStore(storeURL: url)
+        let category = try XCTUnwrap(original.categories().first)
+        let item = Subscription(name: "回復テスト", cycle: .annual, amount: try .init(minorUnits: 12_340, currency: .usd), categoryID: category.id)
+        try original.add(item)
+        let categories = try original.categories()
+        let subscriptions = try original.subscriptions()
+        var generated = 0
+        let plan = try SharingUploadPlan(categories: categories, subscriptions: subscriptions, mutationID: {
+            generated += 1
+            return UUID(uuidString: String(format: "aaaaaaaa-aaaa-4aaa-8aaa-%012d", generated))!
+        })
+        let createMutationID = UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!
+        let activateMutationID = UUID(uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")!
+
+        try original.beginSharingUpload(plan: plan, createMutationID: createMutationID, activateMutationID: activateMutationID, createdAt: 100)
+        try original.setSharingUploadChunkState(kind: .category, index: 0, state: "SENDING")
+        try original.recordSharingUploadStart(
+            workspaceID: UUID(uuidString: "dddddddd-dddd-4ddd-8ddd-dddddddddddd")!,
+            uploadID: UUID(uuidString: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee")!,
+            expiresAt: 500,
+            createMutationID: createMutationID
+        )
+
+        let reopened = try LocalStore(storeURL: url)
+        let recovery = try XCTUnwrap(reopened.sharingUploadRecovery())
+        XCTAssertEqual(recovery.plan.checksum, plan.checksum)
+        XCTAssertEqual(recovery.plan.categories, plan.categories)
+        XCTAssertEqual(recovery.plan.subscriptions, plan.subscriptions)
+        XCTAssertEqual(recovery.createMutationID, createMutationID)
+        XCTAssertEqual(recovery.activateMutationID, activateMutationID)
+        XCTAssertEqual(recovery.workspaceID?.uuidString.lowercased(), "dddddddd-dddd-4ddd-8ddd-dddddddddddd")
+        XCTAssertEqual(recovery.uploadID?.uuidString.lowercased(), "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee")
+        XCTAssertTrue(recovery.acceptedChunks.isEmpty)
+        XCTAssertEqual(recovery.plan.categoryChunks.first?.mutationID.uuidString.lowercased(), "aaaaaaaa-aaaa-4aaa-8aaa-000000000001")
+        XCTAssertEqual(try reopened.subscriptions(), [item])
+    }
+
+    func testExpiredUploadCleanupRequiresTenMinuteGraceAndPreservesLocalRows() throws {
+        let store = try LocalStore(inMemory: true)
+        let categories = try store.categories()
+        let plan = try SharingUploadPlan(categories: categories, subscriptions: [])
+        let createID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+        try store.beginSharingUpload(
+            plan: plan,
+            createMutationID: createID,
+            activateMutationID: UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!,
+            createdAt: 1
+        )
+        try store.recordSharingUploadStart(
+            workspaceID: UUID(uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")!,
+            uploadID: UUID(uuidString: "dddddddd-dddd-4ddd-8ddd-dddddddddddd")!,
+            expiresAt: 100,
+            createMutationID: createID
+        )
+
+        XCTAssertThrowsError(try store.clearExpiredSharingUpload(createMutationID: createID, now: 600_099))
+        try store.clearExpiredSharingUpload(createMutationID: createID, now: 600_100)
+
+        XCTAssertNil(try store.sharingUploadRecovery())
+        XCTAssertEqual(try store.categories(), categories)
+        XCTAssertNil(try store.sharingWorkspaceID())
     }
 
     private func makeSharedSnapshot(revision: Int64, workspaceID: String = "00000000-0000-4000-8000-000000000001") throws -> ValidatedSharingSnapshot {

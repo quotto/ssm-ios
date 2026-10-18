@@ -96,4 +96,58 @@
             </uniquenessConstraint>
         </uniquenessConstraints>
     </entity>
+    <entity name="SharingOperation" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="activate_mutation_id" optional="YES" attributeType="String" />
+        <attribute name="category_chunk_count" optional="YES" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="checksum" optional="YES" attributeType="String" />
+        <attribute name="create_mutation_id" optional="YES" attributeType="String" />
+        <attribute name="created_at" optional="NO" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="delete_mutation_id" optional="YES" attributeType="String" />
+        <attribute name="expires_at" optional="YES" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="expected_item_revision" optional="YES" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="expected_workspace_revision" optional="YES" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="item_mutation_id" optional="YES" attributeType="String" />
+        <attribute name="operation_id" optional="NO" attributeType="Integer 64" defaultValueString="1" usesScalarValueType="YES" />
+        <attribute name="operation_type" optional="NO" attributeType="String" />
+        <attribute name="request_body" optional="YES" attributeType="String" />
+        <attribute name="subscription_chunk_count" optional="YES" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="target_item_id" optional="YES" attributeType="String" />
+        <attribute name="upload_id" optional="YES" attributeType="String" />
+        <attribute name="workspace_id" optional="YES" attributeType="String" />
+        <uniquenessConstraints>
+            <uniquenessConstraint><constraint value="operation_id" /></uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
+    <entity name="SharingUploadCategory" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="color" optional="NO" attributeType="String" />
+        <attribute name="id" optional="NO" attributeType="String" />
+        <attribute name="name" optional="NO" attributeType="String" />
+        <uniquenessConstraints>
+            <uniquenessConstraint><constraint value="id" /></uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
+    <entity name="SharingUploadSubscription" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="amount" optional="NO" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="billing_cycle" optional="NO" attributeType="String" />
+        <attribute name="category_id" optional="YES" attributeType="String" />
+        <attribute name="currency" optional="NO" attributeType="String" />
+        <attribute name="id" optional="NO" attributeType="String" />
+        <attribute name="service_name" optional="NO" attributeType="String" />
+        <attribute name="status" optional="NO" attributeType="String" />
+        <uniquenessConstraints>
+            <uniquenessConstraint><constraint value="id" /></uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
+    <entity name="SharingUploadChunk" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="chunk_index" optional="NO" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="kind" optional="NO" attributeType="String" />
+        <attribute name="mutation_id" optional="NO" attributeType="String" />
+        <attribute name="state" optional="NO" attributeType="String" />
+        <uniquenessConstraints>
+            <uniquenessConstraint>
+                <constraint value="kind" />
+                <constraint value="chunk_index" />
+            </uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
 </model>

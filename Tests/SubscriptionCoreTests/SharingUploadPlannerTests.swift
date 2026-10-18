@@ -54,4 +54,15 @@ final class SharingUploadPlannerTests: XCTestCase {
             XCTAssertEqual(error as? SharingUploadError, .invalidData)
         }
     }
+
+    func testRejectsDuplicateChunkMutationIDs() throws {
+        let subscriptions = try (0..<101).map { index in
+            Subscription(name: "登録\(index)", cycle: .monthly, amount: try .init(minorUnits: Int64(index), currency: .jpy))
+        }
+        XCTAssertThrowsError(try SharingUploadPlan(categories: [], subscriptions: subscriptions) {
+            UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+        }) { error in
+            XCTAssertEqual(error as? SharingUploadError, .invalidData)
+        }
+    }
 }

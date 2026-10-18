@@ -73,6 +73,55 @@ final class SharingAPIClientTests: XCTestCase {
         XCTAssertEqual(acceptRecorder.request?.value(forHTTPHeaderField: "X-Mutation-Id"), mutationID.uuidString.lowercased())
     }
 
+    func testStartUploadSendsCountsChecksumAndParsesProvisioningResponse() async throws {
+        let response = #"{"workspaceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","uploadId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","expiresAt":1786838400000}"#
+        let (client, recorder) = try makeClient(response: response, status: 201)
+        let plan = try SharingUploadPlan(categories: [], subscriptions: [])
+        let mutationID = UUID(uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")!
+
+        let started = try await client.startWorkspaceUpload(plan: plan, mutationID: mutationID)
+
+        XCTAssertEqual(started.workspaceID.uuidString.lowercased(), "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        XCTAssertEqual(started.uploadID.uuidString.lowercased(), "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
+        XCTAssertEqual(recorder.request?.httpMethod, "POST")
+        XCTAssertEqual(recorder.request?.url?.path, "/v1/sharing/workspaces")
+        XCTAssertEqual(recorder.request?.value(forHTTPHeaderField: "X-Mutation-Id"), mutationID.uuidString.lowercased())
+        let body = try XCTUnwrap(recorder.body)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(object["categoryCount"] as? Int, 0)
+        XCTAssertEqual(object["subscriptionCount"] as? Int, 0)
+        XCTAssertEqual(object["checksum"] as? String, plan.checksum)
+    }
+
+    func testUploadChunkUsesFixedBodyAndMutationID() async throws {
+        let (client, recorder) = try makeClient(response: #"{"accepted":true}"#)
+        let chunk = SharingUploadChunk(kind: .category, index: 2, mutationID: UUID(uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")!, body: Data(#"{"categories":[]}"#.utf8))
+        let workspaceID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+        let uploadID = UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!
+
+        try await client.upload(chunk, workspaceID: workspaceID, uploadID: uploadID)
+
+        XCTAssertEqual(recorder.request?.httpMethod, "PUT")
+        XCTAssertEqual(recorder.request?.url?.path, "/v1/sharing/workspaces/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/uploads/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/categories/2")
+        XCTAssertEqual(recorder.body, chunk.body)
+        XCTAssertEqual(recorder.request?.value(forHTTPHeaderField: "X-Mutation-Id"), chunk.mutationID.uuidString.lowercased())
+    }
+
+    func testActivateUploadUsesStableMutationAndValidatesCompleteResponse() async throws {
+        let (client, recorder) = try makeClient(response: validEnvelope(), status: 201)
+        let workspaceID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+        let uploadID = UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!
+        let mutationID = UUID(uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")!
+
+        let snapshot = try await client.activateWorkspaceUpload(workspaceID: workspaceID, uploadID: uploadID, mutationID: mutationID)
+
+        XCTAssertEqual(snapshot.lifecycleState, .sharedOwner)
+        XCTAssertEqual(recorder.request?.httpMethod, "POST")
+        XCTAssertEqual(recorder.request?.url?.path, "/v1/sharing/workspaces/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/uploads/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/activate")
+        XCTAssertEqual(recorder.request?.value(forHTTPHeaderField: "X-Mutation-Id"), mutationID.uuidString.lowercased())
+        XCTAssertNil(recorder.body)
+    }
+
     private func validEnvelope() -> String {
         ##"{"snapshot":{"workspaceId":"00000000-0000-4000-8000-000000000001","workspaceRevision":3,"members":[{"membershipId":"11111111-1111-4111-8111-111111111111","role":"OWNER","label":"オーナー"}],"categories":[{"id":"22222222-2222-4222-8222-222222222222","name":"動画","color":"#42A5F5","revision":1,"createdAt":10,"updatedAt":20}],"subscriptions":[{"id":"33333333-3333-4333-8333-333333333333","serviceName":"動画サービス","billingCycle":"MONTHLY","amount":1200,"currency":"JPY","categoryId":"22222222-2222-4222-8222-222222222222","status":"ACTIVE","revision":1,"createdAt":10,"updatedAt":20}]},"selfMembership":{"membershipId":"11111111-1111-4111-8111-111111111111","role":"OWNER"}}"##
     }
@@ -94,6 +143,7 @@ private struct SharingAPIStaticToken: IDTokenProvider {
 private final class SharingAPIRequestRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var storedRequest: URLRequest?
+    private var storedBody: Data?
     let data: Data
     let status: Int
 
@@ -108,9 +158,29 @@ private final class SharingAPIRequestRecorder: @unchecked Sendable {
         return storedRequest
     }
 
+    var body: Data? {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedBody
+    }
+
     func record(_ request: URLRequest) {
         lock.lock()
         storedRequest = request
+        if let body = request.httpBody {
+            storedBody = body
+        } else if let stream = request.httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var data = Data()
+            var buffer = [UInt8](repeating: 0, count: 4_096)
+            while stream.hasBytesAvailable {
+                let count = stream.read(&buffer, maxLength: buffer.count)
+                if count <= 0 { break }
+                data.append(buffer, count: count)
+            }
+            storedBody = data
+        }
         lock.unlock()
     }
 }

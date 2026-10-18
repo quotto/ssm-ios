@@ -61,6 +61,8 @@ public struct SharingUploadPlan: Equatable, Sendable {
         let digest = SHA256.hash(data: canonical).map { String(format: "%02x", $0) }.joined()
         let categoryChunks = try Self.makeCategoryChunks(sortedCategories, mutationID: mutationID)
         let subscriptionChunks = try Self.makeSubscriptionChunks(sortedSubscriptions, mutationID: mutationID)
+        let chunkMutationIDs = (categoryChunks + subscriptionChunks).map(\.mutationID)
+        guard Set(chunkMutationIDs).count == chunkMutationIDs.count else { throw SharingUploadError.invalidData }
 
         self.categories = sortedCategories
         self.subscriptions = sortedSubscriptions
@@ -118,5 +120,30 @@ public struct SharingUploadPlan: Equatable, Sendable {
         }
         result += "\""
         return result
+    }
+}
+
+public struct PersistedSharingUploadChunk: Equatable, Sendable {
+    public let kind: SharingUploadKind
+    public let index: Int
+    public let mutationID: UUID
+    public let accepted: Bool
+}
+
+public struct SharingUploadRecovery: Equatable, Sendable {
+    public let plan: SharingUploadPlan
+    public let createMutationID: UUID
+    public let workspaceID: UUID?
+    public let uploadID: UUID?
+    public let expiresAt: Int64?
+    public let activateMutationID: UUID
+    public let acceptedChunks: Set<String>
+
+    public func isAccepted(_ chunk: SharingUploadChunk) -> Bool {
+        acceptedChunks.contains(Self.chunkKey(kind: chunk.kind, index: chunk.index))
+    }
+
+    public static func chunkKey(kind: SharingUploadKind, index: Int) -> String {
+        "\(kind.rawValue):\(index)"
     }
 }
