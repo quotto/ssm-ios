@@ -570,6 +570,49 @@ public final class LocalStore {
         }
     }
 
+    public func beginSharingJoin(createdAt: Int64 = Int64(Date().timeIntervalSince1970 * 1_000)) throws {
+        try context.performAndWait {
+            let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingState")
+            stateRequest.fetchLimit = 1
+            guard try context.fetch(stateRequest).isEmpty else { throw LocalStoreError.sharingAlreadyActive }
+            let operationRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
+            operationRequest.fetchLimit = 1
+            guard try context.fetch(operationRequest).isEmpty else { throw LocalStoreError.sharingOperationInProgress }
+            let operation = NSEntityDescription.insertNewObject(forEntityName: "SharingOperation", into: context)
+            operation.setValue(Int64(1), forKey: "operation_id")
+            operation.setValue("JOIN", forKey: "operation_type")
+            operation.setValue(createdAt, forKey: "created_at")
+            try saveTransaction()
+        }
+    }
+
+    public func pendingSharingOperationType() throws -> String? {
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
+            request.fetchLimit = 2
+            let operations = try context.fetch(request)
+            guard operations.count <= 1 else { throw LocalStoreError.corruptedStore }
+            guard let type = operations.first?.value(forKey: "operation_type") as? String else { return nil }
+            guard ["START_UPLOAD", "JOIN", "CATEGORY_CREATE", "CATEGORY_UPDATE", "CATEGORY_DELETE", "SUBSCRIPTION_CREATE", "SUBSCRIPTION_UPDATE", "SUBSCRIPTION_DELETE", "MEMBER_UPDATE", "MEMBER_DELETE", "LEAVE", "CLOUD_DELETE"].contains(type) else {
+                throw LocalStoreError.corruptedStore
+            }
+            return type
+        }
+    }
+
+    public func clearSharingJoinRecovery() throws {
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
+            request.fetchLimit = 2
+            let operations = try context.fetch(request)
+            guard operations.count == 1,
+                  let operation = operations.first,
+                  operation.value(forKey: "operation_type") as? String == "JOIN" else { throw LocalStoreError.corruptedStore }
+            context.delete(operation)
+            try saveTransaction()
+        }
+    }
+
     public func replaceSharedSnapshot(_ snapshot: ValidatedSharingSnapshot, replacingLocalData: Bool = false) throws {
         try context.performAndWait {
             let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingState")

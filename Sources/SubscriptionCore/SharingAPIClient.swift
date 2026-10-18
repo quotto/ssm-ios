@@ -49,7 +49,13 @@ public protocol SharingUploadAPI: Sendable {
     func activateWorkspaceUpload(workspaceID: UUID, uploadID: UUID, mutationID: UUID) async throws -> ValidatedSharingSnapshot
 }
 
-public final class SharingAPIClient: SharingUploadAPI, @unchecked Sendable {
+public protocol SharingJoinAPI: Sendable {
+    func fetchWorkspace(workspaceHint: UUID?) async throws -> ValidatedSharingSnapshot
+    func previewInvitation(token: String) async throws -> InvitationPreview
+    func acceptInvitation(token: String, mutationID: UUID) async throws -> ValidatedSharingSnapshot
+}
+
+public final class SharingAPIClient: SharingUploadAPI, SharingJoinAPI, @unchecked Sendable {
     private let baseURL: URL
     private let tokenProvider: any IDTokenProvider
     private let session: URLSession
