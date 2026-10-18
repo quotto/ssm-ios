@@ -219,6 +219,25 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertNil(try store.pendingSharingMutation())
     }
 
+    func testMemberDeletionRecoveryPersistsWithoutRequestBody() throws {
+        let store = try LocalStore(inMemory: true)
+        let snapshot = try makeSharedSnapshot(revision: 1)
+        try store.replaceSharedSnapshot(snapshot, replacingLocalData: true)
+        let membershipID = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
+        let mutationID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+
+        try store.beginSharingMutation(
+            operationType: "MEMBER_DELETE", targetID: membershipID, mutationID: mutationID,
+            requestBody: nil
+        )
+
+        let recovery = try XCTUnwrap(store.pendingSharingMutation())
+        XCTAssertEqual(recovery.operationType, "MEMBER_DELETE")
+        XCTAssertEqual(recovery.targetID, membershipID)
+        XCTAssertEqual(recovery.mutationID, mutationID)
+        XCTAssertNil(recovery.requestBody)
+    }
+
     func testConfirmedMemberLeaveClearsSharedDataAndRestoresFreshDefaultCategories() throws {
         let store = try LocalStore(inMemory: true)
         try store.replaceSharedSnapshot(try makeMemberSharedSnapshot(), replacingLocalData: true)

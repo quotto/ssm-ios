@@ -16,12 +16,16 @@ public struct SharingMutationCommand: Equatable, Sendable {
     public let operationType: String
     public let targetID: UUID
     public let expectedRevision: Int64?
-    public let requestBody: Data
+    public let requestBody: Data?
 
-    public init(operationType: String, targetID: UUID, expectedRevision: Int64? = nil, requestBody: Data) throws {
-        guard ["CATEGORY_CREATE", "CATEGORY_UPDATE", "CATEGORY_DELETE", "SUBSCRIPTION_CREATE", "SUBSCRIPTION_UPDATE", "SUBSCRIPTION_DELETE"].contains(operationType),
-              requestBody.count <= 16_384,
-              let object = try? JSONSerialization.jsonObject(with: requestBody), object is [String: Any] else {
+    public init(operationType: String, targetID: UUID, expectedRevision: Int64? = nil, requestBody: Data?) throws {
+        let hasValidBody: Bool = requestBody.map { body in
+            guard body.count <= 16_384,
+                  let object = try? JSONSerialization.jsonObject(with: body) else { return false }
+            return object is [String: Any]
+        } ?? (operationType == "MEMBER_DELETE")
+        guard ["CATEGORY_CREATE", "CATEGORY_UPDATE", "CATEGORY_DELETE", "SUBSCRIPTION_CREATE", "SUBSCRIPTION_UPDATE", "SUBSCRIPTION_DELETE", "MEMBER_UPDATE", "MEMBER_DELETE"].contains(operationType),
+              hasValidBody else {
             throw SharingAPIError.invalidResponse
         }
         self.operationType = operationType
@@ -50,6 +54,24 @@ public struct SharingMutationCommand: Equatable, Sendable {
             operationType: "SUBSCRIPTION_UPDATE", targetID: subscription.id, expectedRevision: expectedRevision,
             requestBody: JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
         )
+    }
+
+    public static func updateMemberLabel(membershipID: UUID, label: String) throws -> Self {
+        let scalars = Array(label.unicodeScalars)
+        guard (1...30).contains(scalars.count),
+              !scalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
+              let first = scalars.first, !CharacterSet.whitespacesAndNewlines.contains(first),
+              let last = scalars.last, !CharacterSet.whitespacesAndNewlines.contains(last) else {
+            throw SharingAPIError.invalidResponse
+        }
+        return try Self(
+            operationType: "MEMBER_UPDATE", targetID: membershipID,
+            requestBody: JSONSerialization.data(withJSONObject: ["label": label], options: [.sortedKeys])
+        )
+    }
+
+    public static func deleteMember(membershipID: UUID) throws -> Self {
+        try Self(operationType: "MEMBER_DELETE", targetID: membershipID, requestBody: nil)
     }
 }
 

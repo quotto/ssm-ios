@@ -286,10 +286,15 @@ public final class SharingAPIClient: SharingUploadAPI, SharingJoinAPI, SharingIn
             path = "/v1/sharing/subscriptions/\(recovery.targetID.uuidString.lowercased())"; method = "PATCH"; successStatus = [200]; responseKind = "item"
         case "SUBSCRIPTION_DELETE":
             path = "/v1/sharing/subscriptions/\(recovery.targetID.uuidString.lowercased())"; method = "DELETE"; successStatus = [200]; responseKind = "workspace"
+        case "MEMBER_UPDATE":
+            path = "/v1/sharing/members/\(recovery.targetID.uuidString.lowercased())"; method = "PATCH"; successStatus = [200]; responseKind = "workspace"
+        case "MEMBER_DELETE":
+            path = "/v1/sharing/members/\(recovery.targetID.uuidString.lowercased())"; method = "DELETE"; successStatus = [200]; responseKind = "workspace"
         default:
             throw SharingAPIError.invalidResponse
         }
-        let data = try await sendRequest(path: path, method: method, body: recovery.requestBody, mutationID: recovery.mutationID, workspaceHint: recovery.workspaceID, expectedStatusCodes: successStatus)
+        let body = recovery.operationType == "MEMBER_DELETE" ? nil : recovery.requestBody
+        let data = try await sendRequest(path: path, method: method, body: body, mutationID: recovery.mutationID, workspaceHint: recovery.workspaceID, expectedStatusCodes: successStatus)
         do {
             switch responseKind {
             case "item": _ = try Self.decodeItemMutation(data)
