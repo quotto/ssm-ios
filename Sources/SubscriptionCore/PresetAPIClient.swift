@@ -1,6 +1,6 @@
 import Foundation
 
-public protocol IDTokenProvider {
+public protocol IDTokenProvider: Sendable {
     func validIDToken() async throws -> String
     func refreshedIDToken() async throws -> String
 }
@@ -11,7 +11,7 @@ public extension IDTokenProvider {
     }
 }
 
-public protocol PresetAPI {
+public protocol PresetAPI: Sendable {
     func fetchVersion() async throws -> Int64
     func fetchPresets() async throws -> PresetSnapshot
 }
@@ -40,24 +40,22 @@ public enum PresetAPIError: Error, Equatable, LocalizedError {
     }
 }
 
-public final class PresetAPIClient: PresetAPI {
+public final class PresetAPIClient: PresetAPI, Sendable {
     private let baseURL: URL
     private let tokenProvider: any IDTokenProvider
     private let session: URLSession
-    private let decoder: JSONDecoder
 
     public init(baseURL: URL, tokenProvider: any IDTokenProvider, session: URLSession = .shared) throws {
         guard Self.isSecureOrigin(baseURL) else { throw PresetAPIError.invalidBaseURL }
         self.baseURL = baseURL
         self.tokenProvider = tokenProvider
         self.session = session
-        decoder = JSONDecoder()
     }
 
     public func fetchVersion() async throws -> Int64 {
         let data = try await get(path: "/v1/preset-version")
         do {
-            let response = try decoder.decode(PresetVersionDTO.self, from: data)
+            let response = try JSONDecoder().decode(PresetVersionDTO.self, from: data)
             guard response.version > 0, response.version <= 9_007_199_254_740_991 else {
                 throw PresetAPIError.invalidResponse
             }
@@ -72,7 +70,7 @@ public final class PresetAPIClient: PresetAPI {
     public func fetchPresets() async throws -> PresetSnapshot {
         let data = try await get(path: "/v1/presets")
         do {
-            let dto = try decoder.decode(PresetSnapshotDTO.self, from: data)
+            let dto = try JSONDecoder().decode(PresetSnapshotDTO.self, from: data)
             let presets = try dto.presets.map { try $0.validated() }
             return try PresetSnapshot(version: dto.version, presets: presets)
         } catch let error as PresetAPIError {
