@@ -73,6 +73,34 @@ final class SharingAPIClientTests: XCTestCase {
         XCTAssertEqual(acceptRecorder.request?.value(forHTTPHeaderField: "X-Mutation-Id"), mutationID.uuidString.lowercased())
     }
 
+    func testCreateInvitationValidatesLabelAndInviteURLAndDoesNotReuseMutationID() async throws {
+        let token = String(repeating: "T", count: 43)
+        let response = #"{"inviteUrl":"https://api.example.com/invite/\#(token)","expiresAt":1786838400000}"#
+        let (client, recorder) = try makeClient(response: response, status: 201)
+
+        let invitation = try await client.createInvitation(label: "家族", workspaceID: UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!)
+
+        XCTAssertEqual(invitation.url.absoluteString, "https://api.example.com/invite/\(token)")
+        XCTAssertEqual(invitation.expiresAt, 1_786_838_400_000)
+        XCTAssertEqual(recorder.request?.httpMethod, "POST")
+        XCTAssertEqual(recorder.request?.url?.path, "/v1/sharing/invitations")
+        XCTAssertEqual(recorder.request?.value(forHTTPHeaderField: "X-Workspace-Id"), "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        let body = try XCTUnwrap(recorder.body)
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: body) as? [String: String], ["label": "家族"])
+        XCTAssertNil(recorder.request?.value(forHTTPHeaderField: "X-Mutation-Id"))
+
+        let (invalidURLClient, _) = try makeClient(
+            response: #"{"inviteUrl":"https://attacker.example/invite/\#(token)","expiresAt":1786838400000}"#,
+            status: 201
+        )
+        do {
+            _ = try await invalidURLClient.createInvitation(label: "家族", workspaceID: UUID())
+            XCTFail("Expected a response from a different host to fail")
+        } catch {
+            XCTAssertEqual(error as? SharingAPIError, .invalidResponse)
+        }
+    }
+
     func testStartUploadSendsCountsChecksumAndParsesProvisioningResponse() async throws {
         let response = #"{"workspaceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","uploadId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","expiresAt":1786838400000}"#
         let (client, recorder) = try makeClient(response: response, status: 201)

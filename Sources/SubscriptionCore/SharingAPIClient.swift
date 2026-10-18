@@ -55,7 +55,11 @@ public protocol SharingJoinAPI: Sendable {
     func acceptInvitation(token: String, mutationID: UUID) async throws -> ValidatedSharingSnapshot
 }
 
-public final class SharingAPIClient: SharingUploadAPI, SharingJoinAPI, @unchecked Sendable {
+public protocol SharingInvitationAPI: Sendable {
+    func createInvitation(label: String, workspaceID: UUID) async throws -> IssuedInvitation
+}
+
+public final class SharingAPIClient: SharingUploadAPI, SharingJoinAPI, SharingInvitationAPI, @unchecked Sendable {
     private let baseURL: URL
     private let tokenProvider: any IDTokenProvider
     private let session: URLSession
@@ -163,6 +167,30 @@ public final class SharingAPIClient: SharingUploadAPI, SharingJoinAPI, @unchecke
         do {
             let envelope = try JSONDecoder().decode(WorkspaceStateDTO.self, from: data)
             return try ValidatedSharingSnapshot(snapshot: envelope.snapshot.input, selfMembership: envelope.selfMembership.input)
+        } catch {
+            throw SharingAPIError.invalidResponse
+        }
+    }
+
+    public func createInvitation(label: String, workspaceID: UUID) async throws -> IssuedInvitation {
+        let scalars = Array(label.unicodeScalars)
+        guard (1...30).contains(scalars.count),
+              !scalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
+              let first = scalars.first, !CharacterSet.whitespacesAndNewlines.contains(first),
+              let last = scalars.last, !CharacterSet.whitespacesAndNewlines.contains(last) else {
+            throw SharingAPIError.invalidResponse
+        }
+        let body = try JSONSerialization.data(withJSONObject: ["label": label], options: [.sortedKeys])
+        let data = try await sendRequest(
+            path: "/v1/sharing/invitations",
+            method: "POST",
+            body: body,
+            workspaceHint: workspaceID,
+            expectedStatusCodes: [201]
+        )
+        do {
+            let dto = try JSONDecoder().decode(InvitationCreatedDTO.self, from: data)
+            return try IssuedInvitation(url: dto.url, expectedHost: baseURL.host ?? "", expiresAt: dto.expiresAt)
         } catch {
             throw SharingAPIError.invalidResponse
         }
@@ -343,6 +371,20 @@ private struct InvitationPreviewDTO: Decodable {
             expiresAt: container.decode(Int64.self, forKey: .init("expiresAt")),
             canAccept: container.decode(Bool.self, forKey: .init("canAccept"))
         )
+    }
+}
+
+private struct InvitationCreatedDTO: Decodable {
+    let url: URL
+    let expiresAt: Int64
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: SharingCodingKey.self)
+        try container.requireKeys(["inviteUrl", "expiresAt"])
+        let value = try container.decode(String.self, forKey: .init("inviteUrl"))
+        guard let url = URL(string: value) else { throw SharingAPIError.invalidResponse }
+        self.url = url
+        expiresAt = try container.decode(Int64.self, forKey: .init("expiresAt"))
     }
 }
 

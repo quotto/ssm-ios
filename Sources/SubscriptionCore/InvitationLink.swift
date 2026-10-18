@@ -58,3 +58,17 @@ public struct InvitationPreview: Equatable, Sendable {
         self.canAccept = canAccept
     }
 }
+
+public struct IssuedInvitation: Equatable, Sendable {
+    public let url: URL
+    public let expiresAt: Int64
+
+    public init(url: URL, expectedHost: String, expiresAt: Int64) throws {
+        _ = try InvitationLink(url: url, expectedHost: expectedHost)
+        guard (1...9_007_199_254_740_991).contains(expiresAt) else {
+            throw SharingSnapshotError.invalidSnapshot
+        }
+        self.url = url
+        self.expiresAt = expiresAt
+    }
+}
