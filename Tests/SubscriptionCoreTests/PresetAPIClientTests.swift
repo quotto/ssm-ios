@@ -50,6 +50,28 @@ final class PresetAPIClientTests: XCTestCase {
         }
     }
 
+    func testPresetSelectionRequiresCycleOnlyWhenBothPricesExistAndTruncatesName() throws {
+        let both = try Preset(
+            serviceID: "service", serviceName: String(repeating: "あ", count: 99), planID: "plan",
+            planName: "プラン", category: "動画配信",
+            monthlyPrice: try SubscriptionAmount(minorUnits: 1_200, currency: .jpy),
+            annualPrice: try SubscriptionAmount(minorUnits: 12_000, currency: .jpy), currency: .jpy
+        )
+        XCTAssertThrowsError(try both.selection())
+        let selection = try both.selection(for: .annual)
+        XCTAssertEqual(selection.name.unicodeScalars.count, 100)
+        XCTAssertEqual(selection.cycle, .annual)
+        XCTAssertEqual(selection.amount.minorUnits, 12_000)
+
+        let monthlyOnly = try Preset(
+            serviceID: "service", serviceName: "サービス", planID: "monthly", planName: "",
+            category: "動画配信", monthlyPrice: try SubscriptionAmount(minorUnits: 100, currency: .jpy),
+            annualPrice: nil, currency: .jpy
+        )
+        XCTAssertEqual(try monthlyOnly.selection().cycle, .monthly)
+        XCTAssertThrowsError(try monthlyOnly.selection(for: .annual))
+    }
+
     func testMapsUnauthorizedAndServiceUnavailable() async throws {
         for (status, expected) in [(401, PresetAPIError.unauthorized), (503, PresetAPIError.serviceUnavailable)] {
             let (client, _) = try makeClient(response: "{}", status: status)

@@ -20,6 +20,7 @@ struct SimpleSubscriptionManagerApp: App {
 private final class AppModel: ObservableObject {
     @Published private(set) var subscriptions: [Subscription] = []
     @Published private(set) var categories: [SubscriptionCore.Category] = []
+    @Published private(set) var presets: [Preset] = []
     @Published private(set) var exchangeRate: Int64 = 160
     @Published var errorMessage: String?
 
@@ -40,6 +41,7 @@ private final class AppModel: ObservableObject {
         do {
             subscriptions = try store.subscriptions()
             categories = try store.categories()
+            presets = try store.presetSnapshot()?.presets ?? []
             exchangeRate = try store.exchangeRate()
             errorMessage = nil
         } catch {
@@ -334,6 +336,7 @@ private struct NewSubscriptionSheet: View {
     @State private var isActive = true
     @State private var errorMessage: String?
     @State private var showingNewCategory = false
+    @State private var showingPresetPicker = false
     private let existing: Subscription?
 
     init(existing: Subscription? = nil) {
@@ -350,6 +353,13 @@ private struct NewSubscriptionSheet: View {
         NavigationStack {
             Form {
                 Section("サブスクリプション") {
+                    if existing == nil {
+                        Button {
+                            showingPresetPicker = true
+                        } label: {
+                            Label("プリセットから選択", systemImage: "square.grid.2x2")
+                        }
+                    }
                     TextField("サービス名", text: $name)
                         .textInputAutocapitalization(.never)
                     Picker("通貨", selection: $currency) {
@@ -396,6 +406,15 @@ private struct NewSubscriptionSheet: View {
         .sheet(isPresented: $showingNewCategory) {
             NewCategorySheet { category in categoryID = category.id }
         }
+        .sheet(isPresented: $showingPresetPicker) {
+            PresetPickerSheet(presets: model.presets, categories: model.categories) { selection in
+                name = selection.name
+                amount = selection.amount.inputString
+                cycle = selection.cycle
+                currency = selection.amount.currency
+                categoryID = model.categories.first(where: { $0.name == selection.categoryName })?.id
+            }
+        }
     }
 
     private var canSave: Bool {
@@ -426,6 +445,127 @@ private struct NewSubscriptionSheet: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+private struct PresetPickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let presets: [Preset]
+    let categories: [SubscriptionCore.Category]
+    let onSelect: (PresetSelection) -> Void
+
+    @State private var searchText = ""
+    @State private var selectedCategory = "すべて"
+    @State private var pendingCycleChoice: Preset?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if presets.isEmpty {
+                    ContentUnavailableView(
+                        "プリセットはありません",
+                        systemImage: "square.grid.2x2",
+                        description: Text("プリセットを取得すると、サービス名やプラン名から選べます。")
+                    )
+                } else if filteredPresets.isEmpty {
+                    ContentUnavailableView("該当するプリセットはありません", systemImage: "magnifyingglass", description: Text("検索語やカテゴリを変更してください。"))
+                } else {
+                    List {
+                        Section {
+                            Picker("カテゴリ", selection: $selectedCategory) {
+                                Text("すべて").tag("すべて")
+                                ForEach(categoryNames, id: \.self) { name in Text(name).tag(name) }
+                            }
+                        }
+                        Section("プリセット") {
+                            ForEach(filteredPresets) { preset in
+                                Button { choose(preset) } label: {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text(preset.serviceName)
+                                            .font(.headline)
+                                            .foregroundStyle(SSMStyle.ink)
+                                        if !preset.planName.isEmpty {
+                                            Text(preset.planName)
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        HStack {
+                                            Text(preset.category)
+                                            Spacer()
+                                            Text(priceDescription(preset))
+                                                .font(.caption.monospacedDigit())
+                                        }
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    }
+                                    .padding(.vertical, 4)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityHint(preset.requiresBillingCycleChoice ? "支払周期を選択します" : "プリセットの内容を登録フォームへ反映します")
+                            }
+                        }
+                    }
+                    .listStyle(.insetGrouped)
+                }
+            }
+            .navigationTitle("プリセットを選択")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $searchText, prompt: "サービス・プラン・カテゴリ")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() } }
+            }
+            .confirmationDialog(
+                "支払周期を選択",
+                isPresented: Binding(get: { pendingCycleChoice != nil }, set: { if !$0 { pendingCycleChoice = nil } }),
+                titleVisibility: .visible
+            ) {
+                if let preset = pendingCycleChoice {
+                    if preset.monthlyPrice != nil { Button("月額") { apply(preset, cycle: .monthly) } }
+                    if preset.annualPrice != nil { Button("年額") { apply(preset, cycle: .annual) } }
+                }
+                Button("キャンセル", role: .cancel) { pendingCycleChoice = nil }
+            }
+            .alert("プリセット", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("閉じる", role: .cancel) { errorMessage = nil }
+            } message: {
+                Text(errorMessage ?? "")
+            }
+        }
+    }
+
+    private var categoryNames: [String] { Array(Set(presets.map(\.category))).sorted() }
+
+    private var filteredPresets: [Preset] {
+        presets.filter { preset in
+            let matchesCategory = selectedCategory == "すべて" || preset.category == selectedCategory
+            let matchesSearch = searchText.isEmpty || [preset.serviceName, preset.planName, preset.category]
+                .contains(where: { $0.localizedCaseInsensitiveContains(searchText) })
+            return matchesCategory && matchesSearch
+        }
+    }
+
+    private func priceDescription(_ preset: Preset) -> String {
+        [
+            preset.monthlyPrice.map { "月額 \($0.inputString) \($0.currency == .jpy ? "円" : "USD")" },
+            preset.annualPrice.map { "年額 \($0.inputString) \($0.currency == .jpy ? "円" : "USD")" }
+        ].compactMap { $0 }.joined(separator: "・")
+    }
+
+    private func choose(_ preset: Preset) {
+        if preset.requiresBillingCycleChoice { pendingCycleChoice = preset }
+        else { apply(preset, cycle: nil) }
+    }
+
+    private func apply(_ preset: Preset, cycle: BillingCycle?) {
+        do {
+            onSelect(try preset.selection(for: cycle))
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        pendingCycleChoice = nil
     }
 }
 

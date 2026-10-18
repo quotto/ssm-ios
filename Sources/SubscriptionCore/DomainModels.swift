@@ -282,6 +282,7 @@ public struct Preset: Equatable, Identifiable, Sendable {
     public let currency: Currency
 
     public var id: String { "\(serviceID)::\(planID)" }
+    public var requiresBillingCycleChoice: Bool { monthlyPrice != nil && annualPrice != nil }
 
     public init(
         serviceID: String,
@@ -318,6 +319,26 @@ public struct Preset: Equatable, Identifiable, Sendable {
         self.currency = currency
     }
 
+    public func selection(for cycle: BillingCycle? = nil) throws -> PresetSelection {
+        let selectedCycle: BillingCycle
+        if let cycle {
+            selectedCycle = cycle
+        } else if monthlyPrice != nil, annualPrice == nil {
+            selectedCycle = .monthly
+        } else if annualPrice != nil, monthlyPrice == nil {
+            selectedCycle = .annual
+        } else {
+            throw DomainValidationError.invalidPreset
+        }
+
+        guard let selectedAmount = selectedCycle == .monthly ? monthlyPrice : annualPrice else {
+            throw DomainValidationError.invalidPreset
+        }
+        let composedName = planName.isEmpty ? serviceName : "\(serviceName)（\(planName)）"
+        let truncatedName = String(String.UnicodeScalarView(composedName.unicodeScalars.prefix(100)))
+        return PresetSelection(name: truncatedName, cycle: selectedCycle, amount: selectedAmount, categoryName: category)
+    }
+
     private static func validText(_ value: String, maximum: Int, allowEmpty: Bool) -> Bool {
         guard (allowEmpty || !value.isEmpty), value.unicodeScalars.count <= maximum,
               !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return false }
@@ -327,6 +348,13 @@ public struct Preset: Equatable, Identifiable, Sendable {
         let trailing = CharacterSet.whitespacesAndNewlines.contains(scalars[scalars.count - 1])
         return !leading && !trailing
     }
+}
+
+public struct PresetSelection: Equatable, Sendable {
+    public let name: String
+    public let cycle: BillingCycle
+    public let amount: SubscriptionAmount
+    public let categoryName: String
 }
 
 public struct PresetSnapshot: Equatable, Sendable {
