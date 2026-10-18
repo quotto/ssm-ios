@@ -8,6 +8,8 @@ public enum SharingAPIError: Error, Equatable, LocalizedError {
     case sharingRevoked
     case workspaceDeleted
     case invitationUnavailable
+    case alreadyMember
+    case workspaceFull
     case serviceUnavailable
     case server(status: Int, code: String)
     case httpStatus(Int)
@@ -23,6 +25,8 @@ public enum SharingAPIError: Error, Equatable, LocalizedError {
         case .sharingRevoked: "共有から削除されています"
         case .workspaceDeleted: "共有データは削除されています"
         case .invitationUnavailable: "招待は有効期限切れか、利用できません"
+        case .alreadyMember: "すでに共有へ参加しています"
+        case .workspaceFull: "共有の参加人数が上限に達しています"
         case .serviceUnavailable: "サーバーが一時的に利用できません"
         case .server: "共有サーバーが要求を処理できませんでした"
         case .httpStatus: "サーバーが予期しない応答を返しました"
@@ -52,7 +56,7 @@ public final class SharingAPIClient {
     }
 
     public func fetchWorkspace(workspaceHint: UUID? = nil) async throws -> ValidatedSharingSnapshot {
-        let data = try await getWorkspaceData(workspaceHint: workspaceHint)
+        let data = try await sendRequest(path: "/v1/sharing/workspace", method: "GET", workspaceHint: workspaceHint)
         do {
             let envelope = try JSONDecoder().decode(WorkspaceStateDTO.self, from: data)
             return try ValidatedSharingSnapshot(
@@ -68,7 +72,42 @@ public final class SharingAPIClient {
         }
     }
 
-    private func getWorkspaceData(workspaceHint: UUID?) async throws -> Data {
+    public func previewInvitation(token: String) async throws -> InvitationPreview {
+        let validatedToken: String
+        do { validatedToken = try InvitationLink(token: token).token }
+        catch { throw SharingAPIError.invalidResponse }
+        let data = try await sendRequest(path: "/v1/sharing/invitations/\(validatedToken)", method: "GET")
+        do {
+            return try JSONDecoder().decode(InvitationPreviewDTO.self, from: data).preview
+        } catch {
+            throw SharingAPIError.invalidResponse
+        }
+    }
+
+    public func acceptInvitation(token: String, mutationID: UUID) async throws -> ValidatedSharingSnapshot {
+        let validatedToken: String
+        do { validatedToken = try InvitationLink(token: token).token }
+        catch { throw SharingAPIError.invalidResponse }
+        let data = try await sendRequest(
+            path: "/v1/sharing/invitations/\(validatedToken)/accept",
+            method: "POST",
+            mutationID: mutationID
+        )
+        do {
+            let envelope = try JSONDecoder().decode(WorkspaceStateDTO.self, from: data)
+            return try ValidatedSharingSnapshot(snapshot: envelope.snapshot.input, selfMembership: envelope.selfMembership.input)
+        } catch {
+            throw SharingAPIError.invalidResponse
+        }
+    }
+
+    private func sendRequest(
+        path: String,
+        method: String,
+        body: Data? = nil,
+        mutationID: UUID? = nil,
+        workspaceHint: UUID? = nil
+    ) async throws -> Data {
         let token: String
         do { token = try await tokenProvider.validIDToken() }
         catch { throw SharingAPIError.missingIDToken }
@@ -76,12 +115,14 @@ public final class SharingAPIClient {
               token.range(of: #"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil else {
             throw SharingAPIError.missingIDToken
         }
-        var request = URLRequest(url: baseURL.appending(path: "/v1/sharing/workspace"))
-        request.httpMethod = "GET"
-        request.httpBody = nil
+        var request = URLRequest(url: baseURL.appending(path: path))
+        request.httpMethod = method
+        request.httpBody = body
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        if let mutationID { request.setValue(mutationID.uuidString.lowercased(), forHTTPHeaderField: "X-Mutation-Id") }
         if let workspaceHint {
             request.setValue(workspaceHint.uuidString.lowercased(), forHTTPHeaderField: "X-Workspace-Id")
         }
@@ -100,6 +141,8 @@ public final class SharingAPIClient {
             case "SHARING_REVOKED": throw SharingAPIError.sharingRevoked
             case "WORKSPACE_DELETED": throw SharingAPIError.workspaceDeleted
             case "INVITATION_UNAVAILABLE": throw SharingAPIError.invitationUnavailable
+            case "ALREADY_MEMBER": throw SharingAPIError.alreadyMember
+            case "WORKSPACE_FULL": throw SharingAPIError.workspaceFull
             case let code? where !code.isEmpty: throw SharingAPIError.server(status: httpResponse.statusCode, code: code)
             default: throw SharingAPIError.httpStatus(httpResponse.statusCode)
             }
@@ -174,6 +217,22 @@ private struct SelfMembershipDTO: Decodable {
         input = SharingSelfMembershipInput(
             membershipID: try container.decode(String.self, forKey: .init("membershipId")),
             role: try container.decode(String.self, forKey: .init("role"))
+        )
+    }
+}
+
+private struct InvitationPreviewDTO: Decodable {
+    let preview: InvitationPreview
+
+    enum CodingKeys: String, CodingKey { case label, expiresAt, canAccept }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: SharingCodingKey.self)
+        try container.requireKeys(["label", "expiresAt", "canAccept"])
+        preview = try InvitationPreview(
+            label: container.decode(String.self, forKey: .init("label")),
+            expiresAt: container.decode(Int64.self, forKey: .init("expiresAt")),
+            canAccept: container.decode(Bool.self, forKey: .init("canAccept"))
         )
     }
 }

@@ -3,6 +3,16 @@ import XCTest
 @testable import SubscriptionCore
 
 final class SharingAPIClientTests: XCTestCase {
+    func testInviteLinkRequiresExactHTTPSHostPathAndTokenShape() throws {
+        let token = String(repeating: "A", count: 43)
+        let link = try InvitationLink(url: URL(string: "https://ssm-stg.wackwack.net/invite/\(token)")!, expectedHost: "ssm-stg.wackwack.net")
+        XCTAssertEqual(link.token, token)
+        XCTAssertThrowsError(try InvitationLink(url: URL(string: "http://ssm-stg.wackwack.net/invite/\(token)")!, expectedHost: "ssm-stg.wackwack.net"))
+        XCTAssertThrowsError(try InvitationLink(url: URL(string: "https://ssm.wackwack.net/invite/\(token)")!, expectedHost: "ssm-stg.wackwack.net"))
+        XCTAssertThrowsError(try InvitationLink(url: URL(string: "https://ssm-stg.wackwack.net/invite/\(token)?x=1")!, expectedHost: "ssm-stg.wackwack.net"))
+        XCTAssertThrowsError(try InvitationLink(token: String(repeating: "A", count: 42)))
+    }
+
     func testFetchWorkspaceAuthenticatesAndValidatesFullEnvelope() async throws {
         let (client, recorder) = try makeClient(response: validEnvelope())
         let hint = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
@@ -44,6 +54,23 @@ final class SharingAPIClientTests: XCTestCase {
                 XCTAssertEqual(error as? SharingAPIError, expected)
             }
         }
+    }
+
+    func testInvitationPreviewAndAcceptUseExpectedVerbAndStableMutationID() async throws {
+        let token = String(repeating: "T", count: 43)
+        let (previewClient, previewRecorder) = try makeClient(response: #"{"label":"家族","expiresAt":1786838400000,"canAccept":true}"#)
+        let preview = try await previewClient.previewInvitation(token: token)
+        XCTAssertEqual(preview.label, "家族")
+        XCTAssertTrue(preview.canAccept)
+        XCTAssertEqual(previewRecorder.request?.httpMethod, "GET")
+        XCTAssertTrue(previewRecorder.request?.url?.absoluteString.hasSuffix("/v1/sharing/invitations/\(token)") == true)
+
+        let (acceptClient, acceptRecorder) = try makeClient(response: validEnvelope())
+        let mutationID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+        _ = try await acceptClient.acceptInvitation(token: token, mutationID: mutationID)
+        XCTAssertEqual(acceptRecorder.request?.httpMethod, "POST")
+        XCTAssertNil(acceptRecorder.request?.httpBody)
+        XCTAssertEqual(acceptRecorder.request?.value(forHTTPHeaderField: "X-Mutation-Id"), mutationID.uuidString.lowercased())
     }
 
     private func validEnvelope() -> String {
