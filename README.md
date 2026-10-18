@@ -26,4 +26,4 @@ XcodeのDebug構成はstaging、Release構成はproductionを使用する。環�
 
 Firebase project IDとBundle IDはplistに記録された値と一致させる。受領したstaging設定は稼働中APIで匿名認証と共有所属照会を確認した。Serverリポジトリの既定値はstaging/productionの両方でplistと異なるため、stagingは稼働設定が受領plistを受け入れることを確認し、productionはリリース前に稼働設定との一致を確認する。
 
-iOS Universal Linksには `Config/SimpleSubscriptionManager.entitlements` のAssociated Domains entitlementに加えて、staging/production各ドメインで同一のBundle IDとApple Developer Team IDを含むAASAファイルの配信が必要。AASAの設定と実機検証はServer側のリリース準備で完了させる。
+iOS Universal Linksは `Config/Staging.entitlements` と `Config/Production.entitlements` で環境別ドメインに分けている。各ドメインで同じ環境のBundle IDとApple Developer Team IDを含むAASAファイルの配信が必要。AASAの設定と実機検証はServer側のリリース準備で完了させる。
