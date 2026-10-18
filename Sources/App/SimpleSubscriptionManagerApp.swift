@@ -614,6 +614,7 @@ private struct NewSubscriptionSheet: View {
     @State private var currency: Currency = .jpy
     @State private var categoryID: UUID?
     @State private var isActive = true
+    @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var showingNewCategory = false
     @State private var showingPresetPicker = false
@@ -677,8 +678,8 @@ private struct NewSubscriptionSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存", action: save)
-                        .disabled(!canSave)
+                    Button(isSaving ? "保存中…" : "保存", action: save)
+                        .disabled(!canSave || isSaving)
                 }
             }
         }
@@ -719,6 +720,8 @@ private struct NewSubscriptionSheet: View {
             )
             let saved = existing.map { Subscription(id: $0.id, name: subscription.name, cycle: subscription.cycle, amount: subscription.amount, categoryID: subscription.categoryID, status: subscription.status) } ?? subscription
             Task {
+                isSaving = true
+                defer { isSaving = false }
                 do { try await model.saveSubscription(saved); dismiss() }
                 catch { errorMessage = error.localizedDescription }
             }
@@ -1127,6 +1130,7 @@ private struct NewCategorySheet: View {
     @State private var name = ""
     @State private var color = SubscriptionCore.Category.colors[0]
     @State private var errorMessage: String?
+    @State private var isSaving = false
     private let existing: SubscriptionCore.Category?
     private let onCreated: ((SubscriptionCore.Category) -> Void)?
 
@@ -1158,7 +1162,7 @@ private struct NewCategorySheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存", action: save).disabled(name.isEmpty)
+                    Button(isSaving ? "保存中…" : "保存", action: save).disabled(name.isEmpty || isSaving)
                 }
             }
         }
@@ -1167,6 +1171,8 @@ private struct NewCategorySheet: View {
 
     private func save() {
         Task {
+            isSaving = true
+            defer { isSaving = false }
             do {
                 let category = try await model.saveCategory(id: existing?.id ?? UUID(), name: name, color: color)
                 if existing == nil { onCreated?(category) }
@@ -1266,7 +1272,9 @@ private struct SharingView: View {
                     memberToRemove = nil
                 }
                 Button("キャンセル", role: .cancel) { memberToRemove = nil }
-            } message: { Text("この参加者は共有データへアクセスできなくなります。") }
+            } message: {
+                Text("\(memberToRemove?.label ?? "この参加者")は共有データへアクセスできなくなります。")
+            }
             .overlay { if isWorking { ProgressView().padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
         }
     }
@@ -1492,6 +1500,7 @@ private struct MemberLabelSheet: View {
     let member: SharedMember
     @State private var label: String
     @State private var errorMessage: String?
+    @State private var isSaving = false
 
     init(member: SharedMember) { self.member = member; _label = State(initialValue: member.label) }
 
@@ -1506,7 +1515,11 @@ private struct MemberLabelSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { Task { do { try await model.updateMemberLabel(member, label: label); dismiss() } catch { errorMessage = error.localizedDescription } } }
+                    Button(isSaving ? "保存中…" : "保存") {
+                        isSaving = true
+                        Task { defer { isSaving = false }; do { try await model.updateMemberLabel(member, label: label); dismiss() } catch { errorMessage = error.localizedDescription } }
+                    }
+                    .disabled(isSaving)
                 }
             }
         }
