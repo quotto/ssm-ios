@@ -74,13 +74,14 @@ final class PresetAPIClientTests: XCTestCase {
 
     func testMapsUnauthorizedAndServiceUnavailable() async throws {
         for (status, expected) in [(401, PresetAPIError.unauthorized), (503, PresetAPIError.serviceUnavailable)] {
-            let (client, _) = try makeClient(response: "{}", status: status)
+            let (client, recorder) = try makeClient(response: "{}", status: status)
             do {
                 _ = try await client.fetchVersion()
                 XCTFail("Expected HTTP \(status) to fail")
             } catch {
                 XCTAssertEqual(error as? PresetAPIError, expected)
             }
+            XCTAssertEqual(recorder.requestCount, status == 401 ? 2 : 1)
         }
     }
 
@@ -112,6 +113,7 @@ private final class RequestRecorder: @unchecked Sendable {
     private var storedRequest: URLRequest?
     let data: Data
     let status: Int
+    private var storedRequestCount = 0
 
     init(data: Data, status: Int) {
         self.data = data
@@ -124,9 +126,16 @@ private final class RequestRecorder: @unchecked Sendable {
         return storedRequest
     }
 
+    var requestCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedRequestCount
+    }
+
     func record(_ request: URLRequest) {
         lock.lock()
         storedRequest = request
+        storedRequestCount += 1
         lock.unlock()
     }
 }

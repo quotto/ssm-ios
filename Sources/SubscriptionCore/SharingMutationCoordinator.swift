@@ -43,6 +43,20 @@ public struct SharingMutationCommand: Equatable, Sendable {
         )
     }
 
+    public static func createCategory(_ category: Category) throws -> Self {
+        try Self(
+            operationType: "CATEGORY_CREATE", targetID: category.id,
+            requestBody: JSONSerialization.data(withJSONObject: ["name": category.name, "color": category.color], options: [.sortedKeys])
+        )
+    }
+
+    public static func deleteCategory(id: UUID, expectedRevision: Int64) throws -> Self {
+        try Self(
+            operationType: "CATEGORY_DELETE", targetID: id, expectedRevision: expectedRevision,
+            requestBody: JSONSerialization.data(withJSONObject: ["expectedRevision": expectedRevision], options: [.sortedKeys])
+        )
+    }
+
     public static func updateSubscription(_ subscription: Subscription, expectedRevision: Int64) throws -> Self {
         var body: [String: Any] = [
             "expectedRevision": expectedRevision, "serviceName": subscription.name,
@@ -53,6 +67,28 @@ public struct SharingMutationCommand: Equatable, Sendable {
         return try Self(
             operationType: "SUBSCRIPTION_UPDATE", targetID: subscription.id, expectedRevision: expectedRevision,
             requestBody: JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+        )
+    }
+
+    public static func createSubscription(_ subscription: Subscription) throws -> Self {
+        var body: [String: Any] = [
+            "serviceName": subscription.name,
+            "billingCycle": subscription.cycle.rawValue,
+            "amount": subscription.amount.minorUnits,
+            "currency": subscription.amount.currency.rawValue,
+            "status": subscription.status.rawValue
+        ]
+        body["categoryId"] = subscription.categoryID?.uuidString.lowercased() ?? NSNull()
+        return try Self(
+            operationType: "SUBSCRIPTION_CREATE", targetID: subscription.id,
+            requestBody: JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+        )
+    }
+
+    public static func deleteSubscription(id: UUID, expectedRevision: Int64) throws -> Self {
+        try Self(
+            operationType: "SUBSCRIPTION_DELETE", targetID: id, expectedRevision: expectedRevision,
+            requestBody: JSONSerialization.data(withJSONObject: ["expectedRevision": expectedRevision], options: [.sortedKeys])
         )
     }
 

@@ -397,10 +397,22 @@ public final class SharingAPIClient: SharingUploadAPI, SharingJoinAPI, SharingIn
             request.setValue(workspaceHint.uuidString.lowercased(), forHTTPHeaderField: "X-Workspace-Id")
         }
 
-        let data: Data
-        let response: URLResponse
+        var data: Data
+        var response: URLResponse
         do { (data, response) = try await session.data(for: request) }
         catch { throw SharingAPIError.transportFailure }
+        if (response as? HTTPURLResponse)?.statusCode == 401 {
+            let refreshedToken: String
+            do { refreshedToken = try await tokenProvider.refreshedIDToken() }
+            catch { throw SharingAPIError.missingIDToken }
+            guard refreshedToken.utf8.count <= 8_000,
+                  refreshedToken.range(of: #"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil else {
+                throw SharingAPIError.missingIDToken
+            }
+            request.setValue("Bearer \(refreshedToken)", forHTTPHeaderField: "Authorization")
+            do { (data, response) = try await session.data(for: request) }
+            catch { throw SharingAPIError.transportFailure }
+        }
         guard let httpResponse = response as? HTTPURLResponse else { throw SharingAPIError.invalidResponse }
         guard expectedStatusCodes.contains(httpResponse.statusCode) else {
             if httpResponse.statusCode == 401 { throw SharingAPIError.unauthorized }

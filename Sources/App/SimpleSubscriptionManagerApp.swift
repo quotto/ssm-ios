@@ -1,10 +1,12 @@
 import SwiftUI
 import UIKit
 import Charts
+import CoreImage.CIFilterBuiltins
 import SubscriptionCore
 
 @main
 struct SimpleSubscriptionManagerApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
 
     var body: some Scene {
@@ -13,6 +15,17 @@ struct SimpleSubscriptionManagerApp: App {
                 .environmentObject(model)
                 .tint(SSMStyle.primary)
         }
+    }
+}
+
+@MainActor
+private final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        FirebaseRuntime.shared.configure()
+        return true
     }
 }
 
@@ -26,14 +39,24 @@ private final class AppModel: ObservableObject {
     @Published private(set) var sharingLifecycle: SharingLifecycleState?
     @Published private(set) var sharingMembers: [SharedMember] = []
     @Published private(set) var selfMembershipID: UUID?
+    @Published private(set) var pendingSharingRestoreWorkspaceID: UUID?
+    @Published private(set) var pendingInvitationPreview: InvitationPreview?
+    @Published private(set) var invitationHasLocalChanges = false
+    @Published private(set) var sharingRuntimeReady = false
+    @Published private(set) var sharingAvailabilityMessage: String?
+    @Published var sharingErrorMessage: String?
     @Published var errorMessage: String?
 
     private let store: LocalStore?
+    private var sharingAPI: SharingAPIClient?
+    private var identityCoordinator: SharingIdentityCoordinator?
+    private var pendingInvitationToken: String?
 
     init() {
         do {
             store = try LocalStore()
             reload()
+            Task { await configureRemoteServices() }
         } catch {
             store = nil
             errorMessage = error.localizedDescription
@@ -57,48 +80,259 @@ private final class AppModel: ObservableObject {
         }
     }
 
-    func add(_ subscription: Subscription) throws {
-        guard let store else { throw LocalStoreError.corruptedStore }
-        try store.add(subscription)
-        reload()
-    }
-
-    func delete(_ subscription: Subscription) throws {
-        guard let store else { throw LocalStoreError.corruptedStore }
-        try store.deleteSubscription(id: subscription.id)
-        reload()
-    }
-
-    func update(_ subscription: Subscription) throws {
-        guard let store else { throw LocalStoreError.corruptedStore }
-        try store.update(subscription)
-        reload()
-    }
-
-    @discardableResult
-    func addCategory(name: String, color: String) throws -> SubscriptionCore.Category {
-        guard let store else { throw LocalStoreError.corruptedStore }
-        let category = try store.addCategory(name: name, color: color)
-        reload()
-        return category
-    }
-
-    func deleteCategory(_ category: SubscriptionCore.Category) throws {
-        guard let store else { throw LocalStoreError.corruptedStore }
-        try store.deleteCategory(id: category.id)
-        reload()
-    }
-
-    func updateCategory(_ category: SubscriptionCore.Category, name: String, color: String) throws {
-        guard let store else { throw LocalStoreError.corruptedStore }
-        _ = try store.updateCategory(id: category.id, name: name, color: color)
-        reload()
-    }
-
     func updateExchangeRate(_ value: Int64) throws {
         guard let store else { throw LocalStoreError.corruptedStore }
         try store.setExchangeRate(value)
         reload()
+    }
+
+    func startSharing() async {
+        guard let store, let sharingAPI else {
+            sharingErrorMessage = sharingAvailabilityMessage ?? "共有機能を利用できません"
+            return
+        }
+        do {
+            let plan = try SharingUploadPlan(categories: store.categories(), subscriptions: store.subscriptions())
+            let coordinator = SharingStartCoordinator(store: store, api: sharingAPI)
+            _ = try await coordinator.start(plan: plan, consentVersion: "sharing-consent-v1")
+            reload()
+        } catch {
+            sharingErrorMessage = error.localizedDescription
+            reload()
+        }
+    }
+
+    func saveSubscription(_ subscription: Subscription) async throws {
+        guard let store else { throw LocalStoreError.corruptedStore }
+        if try store.sharingWorkspaceID() != nil {
+            let command: SharingMutationCommand
+            if try store.subscriptions().contains(where: { $0.id == subscription.id }) {
+                command = try .updateSubscription(subscription, expectedRevision: store.sharingSubscriptionRevision(id: subscription.id))
+            } else {
+                command = try .createSubscription(subscription)
+            }
+            try await performSharedMutation(command)
+        } else if try store.subscriptions().contains(where: { $0.id == subscription.id }) {
+            try store.update(subscription)
+        } else {
+            try store.add(subscription)
+        }
+        reload()
+    }
+
+    func deleteSubscription(_ subscription: Subscription) async throws {
+        guard let store else { throw LocalStoreError.corruptedStore }
+        if try store.sharingWorkspaceID() != nil {
+            let revision = try store.sharingSubscriptionRevision(id: subscription.id)
+            try await performSharedMutation(.deleteSubscription(id: subscription.id, expectedRevision: revision))
+        } else {
+            try store.deleteSubscription(id: subscription.id)
+        }
+        reload()
+    }
+
+    func saveCategory(id: UUID = UUID(), name: String, color: String) async throws -> SubscriptionCore.Category {
+        guard let store else { throw LocalStoreError.corruptedStore }
+        let category: SubscriptionCore.Category
+        if try store.categories().contains(where: { $0.id == id }) {
+            category = try SubscriptionCore.Category(id: id, name: ValidatedName(name).value, color: color)
+            if try store.sharingWorkspaceID() != nil {
+                try await performSharedMutation(.updateCategory(category, expectedRevision: store.sharingCategoryRevision(id: id)))
+            } else {
+                _ = try store.updateCategory(id: id, name: name, color: color)
+            }
+        } else {
+            if try store.sharingWorkspaceID() != nil {
+                category = try SubscriptionCore.Category(id: id, name: name, color: color)
+                try await performSharedMutation(.createCategory(category))
+            } else {
+                category = try store.addCategory(name: name, color: color)
+            }
+        }
+        reload()
+        return category
+    }
+
+    func deleteCategory(_ category: SubscriptionCore.Category) async throws {
+        guard let store else { throw LocalStoreError.corruptedStore }
+        if try store.sharingWorkspaceID() != nil {
+            let revision = try store.sharingCategoryRevision(id: category.id)
+            try await performSharedMutation(.deleteCategory(id: category.id, expectedRevision: revision))
+        } else {
+            try store.deleteCategory(id: category.id)
+        }
+        reload()
+    }
+
+    func createInvitation(label: String) async throws -> IssuedInvitation {
+        guard let api = sharingAPI, let workspaceID = try store?.sharingWorkspaceID() else {
+            throw SharingAPIError.missingIDToken
+        }
+        let invitation = try await api.createInvitation(label: label, workspaceID: workspaceID)
+        guard let base = Bundle.main.object(forInfoDictionaryKey: "INVITE_BASE_URL") as? String,
+              let host = URL(string: base)?.host else { throw SharingAPIError.invalidBaseURL }
+        return try IssuedInvitation(url: invitation.url, expectedHost: host, expiresAt: invitation.expiresAt)
+    }
+
+    func updateMemberLabel(_ member: SharedMember, label: String) async throws {
+        let command = try SharingMutationCommand.updateMemberLabel(membershipID: member.id, label: label)
+        try await performSharedMutation(command)
+        reload()
+    }
+
+    func removeMember(_ member: SharedMember) async throws {
+        try await performSharedMutation(.deleteMember(membershipID: member.id))
+        reload()
+    }
+
+    func leaveWorkspace() async throws {
+        guard let store, let workspaceID = try store.sharingWorkspaceID(), let api = sharingAPI else {
+            throw SharingAPIError.missingIDToken
+        }
+        try await SharingExitCoordinator(store: store, api: api).leave(workspaceID: workspaceID)
+        reload()
+    }
+
+    func prepareWorkspaceDeletion() async throws -> Int64 {
+        guard let store, let workspaceID = try store.sharingWorkspaceID(), let api = sharingAPI else {
+            throw SharingAPIError.missingIDToken
+        }
+        let snapshot = try await api.fetchWorkspace(workspaceHint: workspaceID)
+        guard snapshot.workspaceID == workspaceID else { throw LocalStoreError.workspaceMismatch }
+        try store.replaceSharedSnapshot(snapshot)
+        reload()
+        return snapshot.workspaceRevision
+    }
+
+    func deleteWorkspace(expectedRevision: Int64) async throws {
+        guard let store, let workspaceID = try store.sharingWorkspaceID(), let api = sharingAPI else {
+            throw SharingAPIError.missingIDToken
+        }
+        try await SharingExitCoordinator(store: store, api: api).deleteWorkspace(
+            workspaceID: workspaceID, expectedRevision: expectedRevision
+        )
+        reload()
+    }
+
+    func receiveInvitationURL(_ url: URL) {
+        do {
+            guard let base = Bundle.main.object(forInfoDictionaryKey: "INVITE_BASE_URL") as? String,
+                  let host = URL(string: base)?.host else { throw InvitationLinkError.invalidURL }
+            let invite = try InvitationLink(url: url, expectedHost: host)
+            pendingInvitationToken = invite.token
+            pendingInvitationPreview = nil
+            if sharingAPI != nil { Task { await previewPendingInvitation() } }
+        } catch {
+            sharingErrorMessage = InvitationLinkError.invalidURL.localizedDescription
+        }
+    }
+
+    func dismissInvitation() {
+        pendingInvitationToken = nil
+        pendingInvitationPreview = nil
+        invitationHasLocalChanges = false
+    }
+
+    func acceptInvitation() async {
+        guard let token = pendingInvitationToken, let store, let api = sharingAPI else {
+            sharingErrorMessage = sharingAvailabilityMessage ?? "招待を確認できません"
+            return
+        }
+        do {
+            _ = try await SharingJoinCoordinator(store: store, api: api).accept(
+                token: token, replacingLocalData: invitationHasLocalChanges
+            )
+            dismissInvitation()
+            reload()
+        } catch {
+            sharingErrorMessage = error.localizedDescription
+        }
+    }
+
+    func confirmSharingRestore() async {
+        guard let identityCoordinator, let workspaceID = pendingSharingRestoreWorkspaceID else { return }
+        do {
+            try await identityCoordinator.confirmRestore(workspaceID: workspaceID)
+            pendingSharingRestoreWorkspaceID = nil
+            reload()
+        } catch {
+            sharingErrorMessage = error.localizedDescription
+        }
+    }
+
+    func dismissSharingRestore() {
+        pendingSharingRestoreWorkspaceID = nil
+    }
+
+    private func configureRemoteServices() async {
+        guard let store else { return }
+        do {
+            let provider = try FirebaseRuntime.shared.tokenProvider()
+            guard let apiBase = Bundle.main.object(forInfoDictionaryKey: "API_BASE_URL") as? String,
+                  let apiURL = URL(string: apiBase) else {
+                throw SharingAPIError.invalidBaseURL
+            }
+            let api = try SharingAPIClient(baseURL: apiURL, tokenProvider: provider)
+            sharingAPI = api
+            try await resumePendingSharingWork(store: store, api: api)
+            let identity = SharingIdentityCoordinator(store: store, api: api)
+            identityCoordinator = identity
+            switch try await identity.checkOnLaunch() {
+            case .replacementRequiresConfirmation(let workspaceID):
+                pendingSharingRestoreWorkspaceID = workspaceID
+            case .membershipRevoked:
+                sharingErrorMessage = "共有から削除されたため、この端末の共有データを初期化しました。"
+            case .workspaceDeleted:
+                sharingErrorMessage = "共有データが削除されたため、この端末をローカル管理へ戻しました。"
+            case .localOnly, .restored, .refreshed, .savedWorkspaceUnavailable:
+                break
+            }
+            sharingRuntimeReady = true
+            sharingAvailabilityMessage = nil
+            if pendingInvitationToken != nil { await previewPendingInvitation() }
+            let presetAPI = try PresetAPIClient(baseURL: apiURL, tokenProvider: provider)
+            _ = try await PresetSynchronizer(api: presetAPI, store: store).synchronize()
+            reload()
+        } catch {
+            sharingRuntimeReady = false
+            sharingAvailabilityMessage = error.localizedDescription
+        }
+    }
+
+    private func performSharedMutation(_ command: SharingMutationCommand) async throws {
+        guard let store, let api = sharingAPI else { throw SharingAPIError.missingIDToken }
+        _ = try await SharingMutationCoordinator(store: store, api: api).perform(command)
+    }
+
+    private func previewPendingInvitation() async {
+        guard let token = pendingInvitationToken, let store, let api = sharingAPI else {
+            sharingErrorMessage = sharingAvailabilityMessage ?? "共有機能を利用できません"
+            return
+        }
+        do {
+            invitationHasLocalChanges = try store.hasLocalUserChanges()
+            pendingInvitationPreview = try await SharingJoinCoordinator(store: store, api: api).preview(token: token)
+        } catch {
+            sharingErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func resumePendingSharingWork(store: LocalStore, api: SharingAPIClient) async throws {
+        if try store.sharingUploadRecovery() != nil {
+            _ = try await SharingStartCoordinator(store: store, api: api).resumePendingUpload()
+            return
+        }
+        if try store.pendingSharingExitRecovery() != nil {
+            try await SharingExitCoordinator(store: store, api: api).resumePendingExit()
+            return
+        }
+        if try store.pendingSharingMutation() != nil {
+            _ = try await SharingMutationCoordinator(store: store, api: api).resumePendingMutation()
+            return
+        }
+        if try store.pendingSharingOperationType() == "JOIN" {
+            _ = try await SharingJoinCoordinator(store: store, api: api).resumePendingJoin()
+        }
     }
 }
 
@@ -113,6 +347,7 @@ private enum AppTab: Hashable {
 }
 
 private struct RootTabView: View {
+    @EnvironmentObject private var model: AppModel
     @State private var selectedTab: AppTab = .list
 
     var body: some View {
@@ -132,6 +367,41 @@ private struct RootTabView: View {
             SettingsView()
                 .tabItem { Label("設定", systemImage: "gearshape") }
                 .tag(AppTab.settings)
+        }
+        .alert("共有データを復元しますか？", isPresented: Binding(
+            get: { model.pendingSharingRestoreWorkspaceID != nil },
+            set: { if !$0 { model.dismissSharingRestore() } }
+        )) {
+            Button("共有データで置き換える", role: .destructive) {
+                Task { await model.confirmSharingRestore() }
+            }
+            Button("今は復元しない", role: .cancel) { model.dismissSharingRestore() }
+        } message: {
+            Text("このFirebase匿名ユーザーは共有に参加しています。この端末の登録内容とカテゴリを共有データで置き換えます。置き換え前に端末データを確認してください。")
+        }
+        .onOpenURL {
+            selectedTab = .sharing
+            model.receiveInvitationURL($0)
+        }
+        .sheet(isPresented: Binding(get: { model.pendingInvitationPreview != nil }, set: { if !$0 { model.dismissInvitation() } })) {
+            if let preview = model.pendingInvitationPreview {
+                InvitationAcceptanceSheet(preview: preview, hasLocalChanges: model.invitationHasLocalChanges) {
+                    Task { await model.acceptInvitation() }
+                } onCancel: { model.dismissInvitation() }
+                    .environmentObject(model)
+            }
+        }
+        .onOpenURL { model.receiveInvitationURL($0) }
+        .sheet(isPresented: Binding(
+            get: { model.pendingInvitationPreview != nil },
+            set: { if !$0 { model.dismissInvitation() } }
+        )) {
+            InvitationAcceptanceSheet(preview: model.pendingInvitationPreview!, hasLocalChanges: model.invitationHasLocalChanges) {
+                Task { await model.acceptInvitation() }
+            } onCancel: {
+                model.dismissInvitation()
+            }
+            .environmentObject(model)
         }
     }
 }
@@ -273,8 +543,10 @@ private struct SubscriptionListView: View {
 
     private func deleteSelectedSubscription() {
         guard let subscriptionToDelete else { return }
-        do { try model.delete(subscriptionToDelete) }
-        catch { model.errorMessage = error.localizedDescription }
+        Task {
+            do { try await model.deleteSubscription(subscriptionToDelete) }
+            catch { model.errorMessage = error.localizedDescription }
+        }
         self.subscriptionToDelete = nil
     }
 }
@@ -445,11 +717,11 @@ private struct NewSubscriptionSheet: View {
                 categoryID: categoryID,
                 status: isActive ? .active : .inactive
             )
-            if existing == nil { try model.add(subscription) }
-            else if let existing {
-                try model.update(Subscription(id: existing.id, name: subscription.name, cycle: subscription.cycle, amount: subscription.amount, categoryID: subscription.categoryID, status: subscription.status))
+            let saved = existing.map { Subscription(id: $0.id, name: subscription.name, cycle: subscription.cycle, amount: subscription.amount, categoryID: subscription.categoryID, status: subscription.status) } ?? subscription
+            Task {
+                do { try await model.saveSubscription(saved); dismiss() }
+                catch { errorMessage = error.localizedDescription }
             }
-            dismiss()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -841,8 +1113,10 @@ private struct CategoryListView: View {
 
     private func deleteSelectedCategory() {
         guard let categoryToDelete else { return }
-        do { try model.deleteCategory(categoryToDelete) }
-        catch { model.errorMessage = error.localizedDescription }
+        Task {
+            do { try await model.deleteCategory(categoryToDelete) }
+            catch { model.errorMessage = error.localizedDescription }
+        }
         self.categoryToDelete = nil
     }
 }
@@ -892,15 +1166,14 @@ private struct NewCategorySheet: View {
     }
 
     private func save() {
-        do {
-            if let existing { try model.updateCategory(existing, name: name, color: color) }
-            else {
-                let category = try model.addCategory(name: name, color: color)
-                onCreated?(category)
+        Task {
+            do {
+                let category = try await model.saveCategory(id: existing?.id ?? UUID(), name: name, color: color)
+                if existing == nil { onCreated?(category) }
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
             }
-            dismiss()
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 }
@@ -932,10 +1205,13 @@ private struct CategoryColorButton: View {
 private struct SharingView: View {
     @EnvironmentObject private var model: AppModel
     @State private var showingStartConfirmation = false
-    @State private var showingUnavailableAlert = false
     @State private var showingLeaveConfirmation = false
     @State private var showingDeleteConfirmation = false
-    @State private var unavailableMessage = ""
+    @State private var showingInvitationSheet = false
+    @State private var memberToEdit: SharedMember?
+    @State private var memberToRemove: SharedMember?
+    @State private var deletionRevision: Int64?
+    @State private var isWorking = false
 
     var body: some View {
         NavigationStack {
@@ -951,26 +1227,47 @@ private struct SharingView: View {
             .sheet(isPresented: $showingStartConfirmation) {
                 SharingStartConfirmationSheet {
                     showingStartConfirmation = false
-                    showSetupUnavailable()
+                    Task { await model.startSharing() }
                 }
             }
+            .sheet(isPresented: $showingInvitationSheet) { InvitationIssuanceSheet() }
+            .sheet(item: $memberToEdit) { MemberLabelSheet(member: $0) }
             .confirmationDialog("共有を解除しますか？", isPresented: $showingLeaveConfirmation, titleVisibility: .visible) {
-                Button("共有を解除", role: .destructive) { showSetupUnavailable() }
+                Button("共有を解除", role: .destructive) {
+                    isWorking = true
+                    Task { defer { isWorking = false }; do { try await model.leaveWorkspace() } catch { model.sharingErrorMessage = error.localizedDescription } }
+                }
                 Button("キャンセル", role: .cancel) {}
             } message: {
                 Text("共有データがこの端末から削除され、初期カテゴリに戻ります。サーバーの解除が確認されるまで端末データは保持されます。")
             }
             .confirmationDialog("すべての共有を削除しますか？", isPresented: $showingDeleteConfirmation, titleVisibility: .visible) {
-                Button("削除", role: .destructive) { showSetupUnavailable() }
+                Button("削除", role: .destructive) { prepareDeletion() }
                 Button("キャンセル", role: .cancel) {}
             } message: {
-                Text("共有データと招待を削除します。登録内容とカテゴリは端末のローカルデータとして保持されます。")
+                Text("共有データと招待を削除します。登録サブスクリプション、カテゴリはクラウドから削除され、端末上のローカルデータとして保持されます。")
             }
-            .alert("共有", isPresented: $showingUnavailableAlert) {
-                Button("閉じる", role: .cancel) {}
+            .sheet(isPresented: Binding(get: { deletionRevision != nil }, set: { if !$0 { deletionRevision = nil } })) {
+                if let deletionRevision { WorkspaceDeletionSheet(revision: deletionRevision, memberCount: model.sharingMembers.count) }
+            }
+            .alert("共有できませんでした", isPresented: Binding(
+                get: { model.sharingErrorMessage != nil },
+                set: { if !$0 { model.sharingErrorMessage = nil } }
+            )) {
+                Button("閉じる", role: .cancel) { model.sharingErrorMessage = nil }
             } message: {
-                Text(unavailableMessage)
+                Text(model.sharingErrorMessage ?? "")
             }
+            .confirmationDialog("参加者を削除しますか？", isPresented: Binding(get: { memberToRemove != nil }, set: { if !$0 { memberToRemove = nil } }), titleVisibility: .visible) {
+                Button("参加者を削除", role: .destructive) {
+                    guard let member = memberToRemove else { return }
+                    isWorking = true
+                    Task { defer { isWorking = false }; do { try await model.removeMember(member) } catch { model.sharingErrorMessage = error.localizedDescription } }
+                    memberToRemove = nil
+                }
+                Button("キャンセル", role: .cancel) { memberToRemove = nil }
+            } message: { Text("この参加者は共有データへアクセスできなくなります。") }
+            .overlay { if isWorking { ProgressView().padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
         }
     }
 
@@ -982,10 +1279,16 @@ private struct SharingView: View {
             Text("サブスクリプションとカテゴリはこの端末に保存されています。共有を始めると、登録内容とカテゴリをサーバーへ送信し、参加者全員が変更できるようになります。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+            if !model.sharingRuntimeReady {
+                Text(model.sharingAvailabilityMessage ?? "共有機能を準備しています。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             Button("共有を開始") { showingStartConfirmation = true }
                 .buttonStyle(.borderedProminent)
                 .tint(SSMStyle.primary)
                 .padding(.top, 4)
+                .disabled(!model.sharingRuntimeReady)
         }
     }
 
@@ -1000,7 +1303,7 @@ private struct SharingView: View {
             }
             if model.sharingLifecycle == .sharedOwner {
                 Section {
-                    Button("新規招待", systemImage: "person.badge.plus") { showSetupUnavailable() }
+                    Button("新規招待", systemImage: "person.badge.plus") { showingInvitationSheet = true }
                     Button("すべての共有を削除", systemImage: "trash", role: .destructive) { showingDeleteConfirmation = true }
                 }
             } else {
@@ -1035,8 +1338,22 @@ private struct SharingView: View {
                 .padding(.vertical, 4)
                 .background(member.role == .owner ? Color(hex: "#FFF9C4") : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
                 .overlay(Capsule().strokeBorder(member.role == .owner ? Color(hex: "#FFCA28") : Color.clear, lineWidth: 1))
+            if model.sharingLifecycle == .sharedOwner {
+                Menu {
+                    Button("参加者名を編集", systemImage: "pencil") { memberToEdit = member }
+                    if member.role == .member {
+                        Button("参加者を削除", systemImage: "person.crop.circle.badge.minus", role: .destructive) { memberToRemove = member }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.title3)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("\(member.label)の操作")
+            }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     private func memberColor(for member: SharedMember) -> Color {
@@ -1044,9 +1361,183 @@ private struct SharingView: View {
         return colors[orderedMembers.firstIndex(where: { $0.id == member.id }) ?? 0]
     }
 
-    private func showSetupUnavailable() {
-        unavailableMessage = "共有機能を利用するためのFirebase匿名認証設定がまだ登録されていません。端末のデータは変更していません。"
-        showingUnavailableAlert = true
+    private func prepareDeletion() {
+        isWorking = true
+        Task { defer { isWorking = false }; do { deletionRevision = try await model.prepareWorkspaceDeletion() } catch { model.sharingErrorMessage = error.localizedDescription } }
+    }
+}
+
+private struct InvitationIssuanceSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var label = ""
+    @State private var invitation: IssuedInvitation?
+    @State private var isWorking = false
+    @State private var errorMessage: String?
+    @State private var copied = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let invitation {
+                    Section("招待リンク") {
+                        HStack {
+                            Text(invitation.url.absoluteString).lineLimit(2).textSelection(.enabled)
+                            ShareLink(item: invitation.url) { Image(systemName: "square.and.arrow.up") }
+                                .accessibilityLabel("招待リンクを共有")
+                        }
+                        Button(copied ? "コピーしました" : "招待URLをコピー", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                            UIPasteboard.general.url = invitation.url
+                            copied = true
+                        }
+                        if let qrImage = makeQRCode(invitation.url.absoluteString) {
+                            HStack { Spacer(); Image(uiImage: qrImage).interpolation(.none).resizable().scaledToFit().frame(width: 220, height: 220).accessibilityLabel("招待用QRコード"); Spacer() }
+                        }
+                        Text("このリンクを招待する人へ共有してください。リンクを開いた人が確認してから参加します。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Text("招待の有効期限: \(Date(timeIntervalSince1970: TimeInterval(invitation.expiresAt / 1000)).formatted(date: .abbreviated, time: .shortened))")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Section("参加者名") {
+                        TextField("例: 家族", text: $label).textInputAutocapitalization(.never)
+                        Text("招待する人に表示される名前です。").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+                    Button(isWorking ? "作成中…" : "招待URLを作成") { issue() }
+                        .disabled(isWorking || !validLabel)
+                }
+            }
+            .navigationTitle("新規招待")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var validLabel: Bool {
+        let scalars = Array(label.unicodeScalars)
+        return (1...30).contains(scalars.count)
+            && !scalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+            && scalars.first.map({ !CharacterSet.whitespacesAndNewlines.contains($0) }) == true
+            && scalars.last.map({ !CharacterSet.whitespacesAndNewlines.contains($0) }) == true
+    }
+
+    private func issue() {
+        isWorking = true
+        Task { defer { isWorking = false }; do { invitation = try await model.createInvitation(label: label) } catch { errorMessage = error.localizedDescription } }
+    }
+
+    private func makeQRCode(_ value: String) -> UIImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(value.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
+        guard let cgImage = CIContext().createCGImage(scaled, from: scaled.extent) else { return nil }
+        return UIImage(cgImage: cgImage)
+    }
+}
+
+private struct InvitationAcceptanceSheet: View {
+    @EnvironmentObject private var model: AppModel
+    let preview: InvitationPreview
+    let hasLocalChanges: Bool
+    let onAccept: () -> Void
+    let onCancel: () -> Void
+    @State private var confirmingReplacement = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("招待") {
+                    LabeledContent("参加者名", value: preview.label)
+                    Text("この共有に参加すると、共有データがこの端末に保存されます。")
+                }
+                if hasLocalChanges {
+                    Section("置き換わる内容") {
+                        Text("この端末の登録サブスクリプションとカテゴリは、参加先の共有データに置き換わります。")
+                            .foregroundStyle(.red)
+                    }
+                }
+                if !preview.canAccept {
+                    Text("この招待は利用できません")
+                        .foregroundStyle(.red)
+                }
+                if let message = model.sharingErrorMessage { Text(message).foregroundStyle(.red) }
+                Section {
+                    Button(hasLocalChanges ? "置き換えを確認して参加" : "共有に参加") {
+                        if hasLocalChanges { confirmingReplacement = true } else { onAccept() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!preview.canAccept)
+                    Button("キャンセル", role: .cancel, action: onCancel)
+                }
+            }
+            .navigationTitle("共有に参加")
+            .navigationBarTitleDisplayMode(.inline)
+            .confirmationDialog("端末データを置き換えますか？", isPresented: $confirmingReplacement, titleVisibility: .visible) {
+                Button("置き換えて共有に参加", role: .destructive, action: onAccept)
+                Button("キャンセル", role: .cancel) {}
+            } message: {
+                Text("この端末の登録サブスクリプションとカテゴリを、招待先の共有データに置き換えます。")
+            }
+        }
+    }
+}
+
+private struct MemberLabelSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let member: SharedMember
+    @State private var label: String
+    @State private var errorMessage: String?
+
+    init(member: SharedMember) { self.member = member; _label = State(initialValue: member.label) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("参加者名", text: $label)
+                if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+            }
+            .navigationTitle("参加者名を編集")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { Task { do { try await model.updateMemberLabel(member, label: label); dismiss() } catch { errorMessage = error.localizedDescription } } }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+private struct WorkspaceDeletionSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let revision: Int64
+    let memberCount: Int
+    @State private var confirmation = ""
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                LabeledContent("削除される参加者", value: "\(memberCount)人")
+                Text("共有データと招待を削除します。登録サブスクリプション、カテゴリはクラウドから削除され、端末上のローカルデータとして保持されます。")
+                TextField("削除と入力", text: $confirmation)
+                if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+                Button("すべての共有を削除", role: .destructive) {
+                    Task { do { try await model.deleteWorkspace(expectedRevision: revision); dismiss() } catch { errorMessage = error.localizedDescription } }
+                }
+                .disabled(confirmation != "削除")
+            }
+            .navigationTitle("共有を削除")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } } }
+        }
     }
 }
 
@@ -1086,18 +1577,6 @@ private struct SharingStartConfirmationSheet: View {
             }
         }
         .presentationDetents([.large])
-    }
-}
-
-private struct PlaceholderView: View {
-    let title: String
-    let symbol: String
-
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView(title, systemImage: symbol, description: Text("この画面は順次実装します。"))
-                .navigationTitle(title)
-        }
     }
 }
 

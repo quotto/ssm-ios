@@ -3,6 +3,19 @@ import XCTest
 @testable import SubscriptionCore
 
 final class SharingAPIClientTests: XCTestCase {
+    func testUnauthorizedRequestRefreshesTokenAndRetriesOnlyOnce() async throws {
+        let (client, recorder) = try makeClient(response: "{}", status: 401)
+
+        do {
+            _ = try await client.fetchWorkspace(workspaceHint: nil)
+            XCTFail("Expected unauthorized response")
+        } catch {
+            XCTAssertEqual(error as? SharingAPIError, .unauthorized)
+        }
+
+        XCTAssertEqual(recorder.requestCount, 2)
+    }
+
     func testInviteLinkRequiresExactHTTPSHostPathAndTokenShape() throws {
         let token = String(repeating: "A", count: 43)
         let link = try InvitationLink(url: URL(string: "https://ssm-stg.wackwack.net/invite/\(token)")!, expectedHost: "ssm-stg.wackwack.net")
@@ -257,6 +270,7 @@ private final class SharingAPIRequestRecorder: @unchecked Sendable {
     private var storedBody: Data?
     let data: Data
     let status: Int
+    private var storedRequestCount = 0
 
     init(data: Data, status: Int) {
         self.data = data
@@ -269,6 +283,12 @@ private final class SharingAPIRequestRecorder: @unchecked Sendable {
         return storedRequest
     }
 
+    var requestCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedRequestCount
+    }
+
     var body: Data? {
         lock.lock()
         defer { lock.unlock() }
@@ -278,6 +298,7 @@ private final class SharingAPIRequestRecorder: @unchecked Sendable {
     func record(_ request: URLRequest) {
         lock.lock()
         storedRequest = request
+        storedRequestCount += 1
         if let body = request.httpBody {
             storedBody = body
         } else if let stream = request.httpBodyStream {

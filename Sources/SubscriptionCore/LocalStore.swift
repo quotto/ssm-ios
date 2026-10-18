@@ -380,6 +380,29 @@ public final class LocalStore {
         }
     }
 
+    public func sharingCategoryRevision(id: UUID) throws -> Int64 {
+        try sharedRevision(entityName: "Category", idKey: "id", id: id)
+    }
+
+    public func sharingSubscriptionRevision(id: UUID) throws -> Int64 {
+        try sharedRevision(entityName: "Subscription", idKey: "id", id: id)
+    }
+
+    private func sharedRevision(entityName: String, idKey: String, id: UUID) throws -> Int64 {
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: entityName)
+            request.predicate = NSPredicate(format: "%K == %@", idKey, id as NSUUID)
+            request.fetchLimit = 2
+            let objects = try context.fetch(request)
+            guard objects.count == 1,
+                  let revision = objects.first?.value(forKey: "server_revision") as? Int64,
+                  (1...9_007_199_254_740_991).contains(revision) else {
+                throw LocalStoreError.corruptedStore
+            }
+            return revision
+        }
+    }
+
     public func sharingMembers() throws -> [SharedMember] {
         try context.performAndWait {
             let request = NSFetchRequest<NSManagedObject>(entityName: "SharingMember")

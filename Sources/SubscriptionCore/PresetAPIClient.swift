@@ -2,6 +2,13 @@ import Foundation
 
 public protocol IDTokenProvider {
     func validIDToken() async throws -> String
+    func refreshedIDToken() async throws -> String
+}
+
+public extension IDTokenProvider {
+    func refreshedIDToken() async throws -> String {
+        try await validIDToken()
+    }
 }
 
 public protocol PresetAPI {
@@ -90,10 +97,20 @@ public final class PresetAPIClient: PresetAPI {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let responseData: Data
-        let response: URLResponse
+        var responseData: Data
+        var response: URLResponse
         do { (responseData, response) = try await session.data(for: request) }
         catch { throw PresetAPIError.transportFailure }
+
+        if (response as? HTTPURLResponse)?.statusCode == 401 {
+            let refreshedToken: String
+            do { refreshedToken = try await tokenProvider.refreshedIDToken() }
+            catch { throw PresetAPIError.missingIDToken }
+            guard Self.isValidIDToken(refreshedToken) else { throw PresetAPIError.missingIDToken }
+            request.setValue("Bearer \(refreshedToken)", forHTTPHeaderField: "Authorization")
+            do { (responseData, response) = try await session.data(for: request) }
+            catch { throw PresetAPIError.transportFailure }
+        }
 
         guard let httpResponse = response as? HTTPURLResponse else { throw PresetAPIError.invalidResponse }
         guard httpResponse.statusCode == 200 else {
@@ -107,6 +124,11 @@ public final class PresetAPIClient: PresetAPI {
             throw PresetAPIError.invalidResponse
         }
         return responseData
+    }
+
+    private static func isValidIDToken(_ token: String) -> Bool {
+        token.utf8.count <= 8_000
+            && token.range(of: #"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil
     }
 
     private static func isSecureOrigin(_ url: URL) -> Bool {

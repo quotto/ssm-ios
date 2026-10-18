@@ -2,6 +2,34 @@ import XCTest
 @testable import SubscriptionCore
 
 final class SharingMutationCoordinatorTests: XCTestCase {
+    func testCreateAndDeleteCommandsKeepAPIFieldsAndOptimisticRevision() throws {
+        let category = try Category(id: UUID(uuidString: "22222222-2222-4222-8222-222222222222")!, name: "動画", color: "#42A5F5")
+        let createCategory = try SharingMutationCommand.createCategory(category)
+        XCTAssertEqual(createCategory.operationType, "CATEGORY_CREATE")
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: XCTUnwrap(createCategory.requestBody)) as? [String: String], ["name": "動画", "color": "#42A5F5"])
+        let deleteCategory = try SharingMutationCommand.deleteCategory(id: category.id, expectedRevision: 7)
+        XCTAssertEqual(deleteCategory.operationType, "CATEGORY_DELETE")
+        XCTAssertEqual(deleteCategory.expectedRevision, 7)
+
+        let amount = try SubscriptionAmount(minorUnits: 1_299, currency: .usd)
+        let subscription = Subscription(
+            id: UUID(uuidString: "44444444-4444-4444-8444-444444444444")!, name: "動画プラン", cycle: .monthly,
+            amount: amount, categoryID: category.id, status: .active
+        )
+        let createSubscription = try SharingMutationCommand.createSubscription(subscription)
+        let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: XCTUnwrap(createSubscription.requestBody)) as? [String: Any])
+        XCTAssertEqual(body["serviceName"] as? String, "動画プラン")
+        XCTAssertEqual(body["billingCycle"] as? String, "MONTHLY")
+        XCTAssertEqual(body["amount"] as? Int64, 1_299)
+        XCTAssertEqual(body["currency"] as? String, "USD")
+        XCTAssertEqual(body["categoryId"] as? String, category.id.uuidString.lowercased())
+
+        let delete = try SharingMutationCommand.deleteSubscription(id: subscription.id, expectedRevision: 12)
+        XCTAssertEqual(delete.operationType, "SUBSCRIPTION_DELETE")
+        XCTAssertEqual(delete.expectedRevision, 12)
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: XCTUnwrap(delete.requestBody)) as? [String: Int64], ["expectedRevision": 12])
+    }
+
     func testTransportFailureRetriesSameMutationAndAppliesCompleteWorkspaceSnapshot() async throws {
         let store = try LocalStore(inMemory: true)
         try store.replaceSharedSnapshot(try mutationSnapshot(revision: 1, categoryName: "動画"), replacingLocalData: true)

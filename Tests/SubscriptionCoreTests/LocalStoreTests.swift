@@ -253,6 +253,15 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertNil(try store.pendingSharingMutation())
     }
 
+    func testSharedItemRevisionsAreAvailableForOptimisticMutationChecks() throws {
+        let store = try LocalStore(inMemory: true)
+        try store.replaceSharedSnapshot(try makeSharedSnapshot(revision: 1), replacingLocalData: true)
+
+        XCTAssertEqual(try store.sharingCategoryRevision(id: UUID(uuidString: "22222222-2222-4222-8222-222222222222")!), 1)
+        XCTAssertEqual(try store.sharingSubscriptionRevision(id: UUID(uuidString: "33333333-3333-4333-8333-333333333333")!), 1)
+        XCTAssertThrowsError(try store.sharingCategoryRevision(id: UUID()))
+    }
+
     func testConfirmedMemberLeaveClearsSharedDataAndRestoresFreshDefaultCategories() throws {
         let store = try LocalStore(inMemory: true)
         try store.replaceSharedSnapshot(try makeMemberSharedSnapshot(), replacingLocalData: true)

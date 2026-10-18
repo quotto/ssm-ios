@@ -22,4 +22,8 @@ xcodebuild test \
 
 ドメイン処理は `Sources/SubscriptionCore/`、SwiftUI画面は `Sources/App/`、テストは `Tests/SubscriptionCoreTests/` に置く。
 
-XcodeのDebug構成はstaging、Release構成はproductionを使用する。環境ごとのAPI origin、招待URL origin、Firebase project ID、Bundle IDは `Config/` のxcconfigで分離する。Firebaseのクライアント設定ファイルはまだ登録していない。
+XcodeのDebug構成はstaging、Release構成はproductionを使用する。環境ごとのAPI origin、招待URL origin、Firebase project ID、Bundle IDは `Config/` のxcconfigで管理する。ローカルビルドではFirebase Consoleから取得した環境別plistを `Config/GoogleService-Info-Staging.plist` と `Config/GoogleService-Info-Production.plist` に配置する。この2ファイルはgitignore対象であり、リポジトリへコミットしない。ビルド時にAPP_ENVに対応するファイルをアプリへ `GoogleService-Info.plist` としてコピーする。
+
+Firebase project IDとBundle IDはplistに記録された値と一致させる。受領したstaging設定は稼働中APIで匿名認証と共有所属照会を確認した。Serverリポジトリの既定値はstaging/productionの両方でplistと異なるため、stagingは稼働設定が受領plistを受け入れることを確認し、productionはリリース前に稼働設定との一致を確認する。
+
+iOS Universal Linksには `Config/SimpleSubscriptionManager.entitlements` のAssociated Domains entitlementに加えて、staging/production各ドメインで同一のBundle IDとApple Developer Team IDを含むAASAファイルの配信が必要。AASAの設定と実機検証はServer側のリリース準備で完了させる。
