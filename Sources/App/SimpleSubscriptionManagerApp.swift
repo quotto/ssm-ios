@@ -22,6 +22,10 @@ private final class AppModel: ObservableObject {
     @Published private(set) var categories: [SubscriptionCore.Category] = []
     @Published private(set) var presets: [Preset] = []
     @Published private(set) var exchangeRate: Int64 = 160
+    @Published private(set) var sharingWorkspaceID: UUID?
+    @Published private(set) var sharingLifecycle: SharingLifecycleState?
+    @Published private(set) var sharingMembers: [SharedMember] = []
+    @Published private(set) var selfMembershipID: UUID?
     @Published var errorMessage: String?
 
     private let store: LocalStore?
@@ -43,6 +47,10 @@ private final class AppModel: ObservableObject {
             categories = try store.categories()
             presets = try store.presetSnapshot()?.presets ?? []
             exchangeRate = try store.exchangeRate()
+            sharingWorkspaceID = try store.sharingWorkspaceID()
+            sharingLifecycle = try store.sharingLifecycleState()
+            sharingMembers = try store.sharingMembers()
+            selfMembershipID = try store.sharingSelfMembershipID()
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
@@ -118,7 +126,7 @@ private struct RootTabView: View {
             CategoryListView()
                 .tabItem { Label("カテゴリ", systemImage: "square.grid.2x2") }
                 .tag(AppTab.categories)
-            PlaceholderView(title: "共有", symbol: "person.2")
+            SharingView()
                 .tabItem { Label("共有", systemImage: "person.2") }
                 .tag(AppTab.sharing)
             SettingsView()
@@ -918,6 +926,166 @@ private struct CategoryColorButton: View {
         Circle()
             .strokeBorder(isSelected ? Color.primary : Color.clear, lineWidth: 2)
             .padding(-4)
+    }
+}
+
+private struct SharingView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var showingStartConfirmation = false
+    @State private var showingUnavailableAlert = false
+    @State private var showingLeaveConfirmation = false
+    @State private var showingDeleteConfirmation = false
+    @State private var unavailableMessage = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if model.sharingWorkspaceID == nil {
+                    localOnlySection
+                } else {
+                    sharedWorkspaceSection
+                }
+            }
+            .navigationTitle("共有")
+            .onAppear { model.reload() }
+            .sheet(isPresented: $showingStartConfirmation) {
+                SharingStartConfirmationSheet {
+                    showingStartConfirmation = false
+                    showSetupUnavailable()
+                }
+            }
+            .confirmationDialog("共有を解除しますか？", isPresented: $showingLeaveConfirmation, titleVisibility: .visible) {
+                Button("共有を解除", role: .destructive) { showSetupUnavailable() }
+                Button("キャンセル", role: .cancel) {}
+            } message: {
+                Text("共有データがこの端末から削除され、初期カテゴリに戻ります。サーバーの解除が確認されるまで端末データは保持されます。")
+            }
+            .confirmationDialog("すべての共有を削除しますか？", isPresented: $showingDeleteConfirmation, titleVisibility: .visible) {
+                Button("削除", role: .destructive) { showSetupUnavailable() }
+                Button("キャンセル", role: .cancel) {}
+            } message: {
+                Text("共有データと招待を削除します。登録内容とカテゴリは端末のローカルデータとして保持されます。")
+            }
+            .alert("共有", isPresented: $showingUnavailableAlert) {
+                Button("閉じる", role: .cancel) {}
+            } message: {
+                Text(unavailableMessage)
+            }
+        }
+    }
+
+    private var localOnlySection: some View {
+        Section {
+            Label("この端末だけで管理", systemImage: "iphone")
+                .font(.headline)
+                .foregroundStyle(SSMStyle.primary)
+            Text("サブスクリプションとカテゴリはこの端末に保存されています。共有を始めると、登録内容とカテゴリをサーバーへ送信し、参加者全員が変更できるようになります。")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Button("共有を開始") { showingStartConfirmation = true }
+                .buttonStyle(.borderedProminent)
+                .tint(SSMStyle.primary)
+                .padding(.top, 4)
+        }
+    }
+
+    private var sharedWorkspaceSection: some View {
+        Group {
+            Section {
+                Text("\(model.sharingMembers.count)人のユーザー")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(SSMStyle.primary)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(orderedMembers) { member in memberRow(member) }
+            }
+            if model.sharingLifecycle == .sharedOwner {
+                Section {
+                    Button("新規招待", systemImage: "person.badge.plus") { showSetupUnavailable() }
+                    Button("すべての共有を削除", systemImage: "trash", role: .destructive) { showingDeleteConfirmation = true }
+                }
+            } else {
+                Section {
+                    Button("共有を解除", systemImage: "person.crop.circle.badge.xmark", role: .destructive) { showingLeaveConfirmation = true }
+                }
+            }
+        }
+    }
+
+    private var orderedMembers: [SharedMember] {
+        model.sharingMembers.sorted {
+            if $0.role != $1.role { return $0.role == .owner }
+            return $0.id.uuidString.lowercased() < $1.id.uuidString.lowercased()
+        }
+    }
+
+    private func memberRow(_ member: SharedMember) -> some View {
+        HStack(spacing: 12) {
+            Text(String(member.label.prefix(1)))
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(width: 38, height: 38)
+                .background(memberColor(for: member), in: Circle())
+                .accessibilityHidden(true)
+            Text(member.label + (member.id == model.selfMembershipID ? "（あなた）" : ""))
+                .font(.body)
+            Spacer(minLength: 8)
+            Text(member.role == .owner ? "オーナー" : "メンバー")
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(member.role == .owner ? Color(hex: "#FFF9C4") : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
+                .overlay(Capsule().strokeBorder(member.role == .owner ? Color(hex: "#FFCA28") : Color.clear, lineWidth: 1))
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func memberColor(for member: SharedMember) -> Color {
+        let colors = [Color(hex: "#007A5A"), Color(hex: "#3D6370"), Color(hex: "#7E57C2")]
+        return colors[orderedMembers.firstIndex(where: { $0.id == member.id }) ?? 0]
+    }
+
+    private func showSetupUnavailable() {
+        unavailableMessage = "共有機能を利用するためのFirebase匿名認証設定がまだ登録されていません。端末のデータは変更していません。"
+        showingUnavailableAlert = true
+    }
+}
+
+private struct SharingStartConfirmationSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var agreed = false
+    let onConfirm: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("共有される内容") {
+                    Text("この端末のサブスクリプションとカテゴリをサーバーへ送信します。")
+                    Text("参加者全員が登録内容とカテゴリを追加・変更・削除できます。")
+                }
+                Section("アカウントについて") {
+                    Text("匿名認証を使います。アプリの再インストールなどで匿名UIDを失うと、共有の管理権限を回復できない場合があります。")
+                    if let terms = Bundle.main.object(forInfoDictionaryKey: "TERMS_URL") as? String, let url = URL(string: terms) {
+                        Link("利用規約", destination: url)
+                    }
+                    if let privacy = Bundle.main.object(forInfoDictionaryKey: "PRIVACY_URL") as? String, let url = URL(string: privacy) {
+                        Link("プライバシーポリシー", destination: url)
+                    }
+                }
+                Section {
+                    Toggle("内容を確認し、共有に同意します", isOn: $agreed)
+                    Button("同意して共有を開始", action: onConfirm)
+                        .buttonStyle(.borderedProminent)
+                        .tint(SSMStyle.primary)
+                        .disabled(!agreed)
+                }
+            }
+            .navigationTitle("共有を始める")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
+            }
+        }
+        .presentationDetents([.large])
     }
 }
 

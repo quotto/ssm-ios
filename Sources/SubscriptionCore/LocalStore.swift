@@ -368,6 +368,18 @@ public final class LocalStore {
         }
     }
 
+    public func sharingSelfMembershipID() throws -> UUID? {
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "SharingState")
+            request.fetchLimit = 2
+            let states = try context.fetch(request)
+            guard states.count <= 1 else { throw LocalStoreError.corruptedStore }
+            guard let value = states.first?.value(forKey: "self_membership_id") as? String else { return nil }
+            guard let id = Self.canonicalUUID(value) else { throw LocalStoreError.corruptedStore }
+            return id
+        }
+    }
+
     public func sharingMembers() throws -> [SharedMember] {
         try context.performAndWait {
             let request = NSFetchRequest<NSManagedObject>(entityName: "SharingMember")
