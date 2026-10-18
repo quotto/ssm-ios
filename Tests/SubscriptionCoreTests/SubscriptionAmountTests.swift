@@ -18,7 +18,8 @@ final class SubscriptionAmountTests: XCTestCase {
         XCTAssertThrowsError(try SubscriptionAmount.parse(".5", currency: .usd))
         XCTAssertThrowsError(try SubscriptionAmount.parse("12.", currency: .usd))
         XCTAssertThrowsError(try SubscriptionAmount.parse("12.345", currency: .usd))
-        XCTAssertThrowsError(try SubscriptionAmount.parse("100000000.01", currency: .usd))
+        XCTAssertEqual(try SubscriptionAmount.parse("1000000.00", currency: .usd).minorUnits, 100_000_000)
+        XCTAssertThrowsError(try SubscriptionAmount.parse("1000000.01", currency: .usd))
     }
 
     func testFormattingPreservesUSDTrailingZero() throws {
@@ -46,11 +47,11 @@ final class SubscriptionAmountTests: XCTestCase {
     }
 
     func testCalculationUsesExactIntegerArithmeticAtInt64ExchangeRate() throws {
-        let amount = try SubscriptionAmount(minorUnits: 10_000_000_000, currency: .usd)
+        let amount = try SubscriptionAmount(minorUnits: 100_000_000, currency: .usd)
         let subscription = Subscription(name: "maximum", cycle: .monthly, amount: amount)
         XCTAssertEqual(
             try subscription.monthlyYen(exchangeRate: Int64.max),
-            Decimal(string: "922337203685477580700000000", locale: Locale(identifier: "en_US_POSIX"))!
+            Decimal(string: "9223372036854775807000000", locale: Locale(identifier: "en_US_POSIX"))!
         )
     }
 

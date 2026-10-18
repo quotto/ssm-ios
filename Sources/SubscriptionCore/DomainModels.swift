@@ -32,6 +32,7 @@ public enum DomainValidationError: Error, Equatable, LocalizedError {
     case invalidCategoryColor
     case invalidCategoryReference
     case summaryCalculationFailed
+    case invalidPreset
 
     public var errorDescription: String? {
         switch self {
@@ -44,6 +45,7 @@ public enum DomainValidationError: Error, Equatable, LocalizedError {
         case .invalidCategoryColor: "カテゴリカラーが不正です"
         case .invalidCategoryReference: "登録データのカテゴリを読み込めません。再読み込みしてください"
         case .summaryCalculationFailed: "合計を計算できませんでした。再試行してください"
+        case .invalidPreset: "プリセットデータが不正です"
         }
     }
 }
@@ -160,7 +162,7 @@ public struct ValidatedName: Equatable, Sendable {
 
 public struct SubscriptionAmount: Equatable, Sendable {
     public static let maxJPY: Int64 = 100_000_000
-    public static let maxUSDCents: Int64 = 10_000_000_000
+    public static let maxUSDCents: Int64 = 100_000_000
 
     public let minorUnits: Int64
     public let currency: Currency
@@ -266,6 +268,81 @@ public struct Category: Equatable, Identifiable, Sendable {
         self.id = id
         self.name = try ValidatedName(name).value
         self.color = normalizedColor
+    }
+}
+
+public struct Preset: Equatable, Identifiable, Sendable {
+    public let serviceID: String
+    public let serviceName: String
+    public let planID: String
+    public let planName: String
+    public let category: String
+    public let monthlyPrice: SubscriptionAmount?
+    public let annualPrice: SubscriptionAmount?
+    public let currency: Currency
+
+    public var id: String { "\(serviceID)::\(planID)" }
+
+    public init(
+        serviceID: String,
+        serviceName: String,
+        planID: String,
+        planName: String,
+        category: String,
+        monthlyPrice: SubscriptionAmount?,
+        annualPrice: SubscriptionAmount?,
+        currency: Currency
+    ) throws {
+        let idPattern = "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$"
+        guard serviceID.range(of: idPattern, options: .regularExpression) != nil,
+              planID.range(of: idPattern, options: .regularExpression) != nil,
+              serviceID.unicodeScalars.count <= 64,
+              planID.unicodeScalars.count <= 64,
+              Self.validText(serviceName, maximum: 100, allowEmpty: false),
+              Self.validText(planName, maximum: 100, allowEmpty: true),
+              Self.validText(category, maximum: 50, allowEmpty: false),
+              monthlyPrice != nil || annualPrice != nil,
+              monthlyPrice?.currency == nil || monthlyPrice?.currency == currency,
+              annualPrice?.currency == nil || annualPrice?.currency == currency else {
+            throw DomainValidationError.invalidPreset
+        }
+        if let monthlyPrice { _ = try SubscriptionAmount(minorUnits: monthlyPrice.minorUnits, currency: currency) }
+        if let annualPrice { _ = try SubscriptionAmount(minorUnits: annualPrice.minorUnits, currency: currency) }
+        self.serviceID = serviceID
+        self.serviceName = serviceName
+        self.planID = planID
+        self.planName = planName
+        self.category = category
+        self.monthlyPrice = monthlyPrice
+        self.annualPrice = annualPrice
+        self.currency = currency
+    }
+
+    private static func validText(_ value: String, maximum: Int, allowEmpty: Bool) -> Bool {
+        guard (allowEmpty || !value.isEmpty), value.unicodeScalars.count <= maximum,
+              !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return false }
+        if value.isEmpty { return allowEmpty }
+        let scalars = Array(value.unicodeScalars)
+        let leading = CharacterSet.whitespacesAndNewlines.contains(scalars[0])
+        let trailing = CharacterSet.whitespacesAndNewlines.contains(scalars[scalars.count - 1])
+        return !leading && !trailing
+    }
+}
+
+public struct PresetSnapshot: Equatable, Sendable {
+    public let version: Int64
+    public let presets: [Preset]
+
+    public init(version: Int64, presets: [Preset]) throws {
+        guard version > 0, version <= 9_007_199_254_740_991 else { throw DomainValidationError.invalidPreset }
+        let sorted = presets.sorted {
+            $0.serviceID == $1.serviceID ? $0.planID < $1.planID : $0.serviceID < $1.serviceID
+        }
+        guard sorted.map(\.id) == presets.map(\.id), Set(presets.map(\.id)).count == presets.count else {
+            throw DomainValidationError.invalidPreset
+        }
+        self.version = version
+        self.presets = presets
     }
 }
 
