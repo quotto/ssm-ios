@@ -238,6 +238,21 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertNil(recovery.requestBody)
     }
 
+    func testMemberCannotStartOwnerOnlyMemberMutation() throws {
+        let store = try LocalStore(inMemory: true)
+        try store.replaceSharedSnapshot(try makeMemberSharedSnapshot(), replacingLocalData: true)
+
+        XCTAssertThrowsError(try store.beginSharingMutation(
+            operationType: "MEMBER_DELETE",
+            targetID: UUID(uuidString: "11111111-1111-4111-8111-111111111111")!,
+            mutationID: UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!,
+            requestBody: nil
+        )) { error in
+            XCTAssertEqual(error as? LocalStoreError, .sharedDataReadOnly)
+        }
+        XCTAssertNil(try store.pendingSharingMutation())
+    }
+
     func testConfirmedMemberLeaveClearsSharedDataAndRestoresFreshDefaultCategories() throws {
         let store = try LocalStore(inMemory: true)
         try store.replaceSharedSnapshot(try makeMemberSharedSnapshot(), replacingLocalData: true)

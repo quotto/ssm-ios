@@ -307,6 +307,9 @@
 **メンバー管理と退出**
 
 - OWNERは自身を含むmember labelを`PATCH /v1/sharing/members/{membershipId}`で変更し、MEMBERを`DELETE`で削除できる。
+- member labelの更新本文、対象membership ID、mutation IDを送信前に再送操作行へ保存する。MEMBER削除は本文なしで対象membership IDとmutation IDを保存する。
+- 応答が不明なら同じmutation IDと本文で再送し、成功後にworkspace snapshotを完全検証・保存してから再送操作行を削除する。ローカルのmember表示を先行変更しない。
+- member操作はOWNERだけが開始できる。実際の認可はServerがFirebase UIDとworkspace roleから判定する。
 - MEMBERは`POST /v1/sharing/leave`で自身だけ退出する。
 - member削除はServer成功時点で対象UIDのアクセスが失効し、対象端末は次のオンライン確認で`SHARING_REVOKED`を受けて初期化する。
 - オフライン端末の即時消去は保証しない。
