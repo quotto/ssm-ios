@@ -238,7 +238,8 @@
 **Universal Links**
 
 - アプリには環境に対応するAssociated Domainsの`applinks:<host>`を設定する。
-- [AppleのAssociated Domains資料](https://developer.apple.com/documentation/xcode/supporting-associated-domains)に従い、Server側の公開静的配信へHTTPS・リダイレクトなしの`/.well-known/apple-app-site-association`を追加し、Team ID・Bundle ID・`/invite/*`の関連付けを環境別に管理する必要がある。
+- [AppleのAssociated Domains資料](https://developer.apple.com/documentation/xcode/supporting-associated-domains)に従い、stagingとproductionそれぞれのhostでHTTPS・リダイレクトなしの`/.well-known/apple-app-site-association`を配信する。両環境は共通Bundle IDを使うためAASA内容は共通とし、Debugはstaging host、Releaseはproduction hostだけをAssociated Domains entitlementへ設定する。
+- AASAのApplication Identifier PrefixはApple Developer Team ID `MM4G8YRVBB`、Bundle IDは`com.simplesubscriptionmanager`とする。公開前にDeveloper portal上のApp ID prefixと署名profileのAssociated Domains capabilityを照合する。prefixがTeam IDと異なる場合はAASAを実際のApp IDに合わせる。
 - 現行Server資料にある`assetlinks.json`はiOSのドメイン検証を代替しない。
 - 実機でリンクからアプリへ渡ること、未インストール時に同じURLのWeb案内が表示されることを確認する。
 - 受領URLは[AppleのUniversal Links資料](https://developer.apple.com/documentation/xcode/supporting-universal-links-in-your-app)が求めるとおり検証後にtokenをメモリへ移し、URL全文を診断状態へ残さない。
@@ -342,8 +343,8 @@
 
 **招待URLと応答**
 
-- 現行[Static Assets原本](https://github.com/quotto/ssm-server/tree/main/static)にはAndroid用`assetlinks.json`と`/invite/*`があるが、AASA原本はない。
-- 同じ招待URLをUniversal Linksで開くには、環境別AASAとAssociated Domainsの一致が必要。Server変更と実機E2E確認をリリース条件とする。
+- [Server Static Assets原本](https://github.com/quotto/ssm-server/tree/main/static)はAndroid用`assetlinks.json`とiOS用AASAを配信する。AASAでは`/invite/*`だけを対象にする。
+- 同じ招待URLをUniversal Linksで開くには、各hostのAASAとアプリの環境別Associated Domainsが一致する必要がある。Server配備と実機E2E確認をリリース条件とする。
 - `POST /invitations`には`X-Mutation-Id`がなく、平文tokenを再現できない。応答不明時は自動再発行しない。旧招待は24時間で失効し、ユーザーの明示操作で新規発行する。
 - activate・GET・acceptの応答は`{ snapshot, selfMembership }`。本人情報をsnapshot内memberと照合し、不可分保存する。要求者roleをsnapshot直下から読まない。
 - Server API文書内のAndroid向け日本語文面は通信契約に含めない。path、schema、status、headerは共通契約を使用し、iOS固有の文面・リンク検証は本書に従う。
