@@ -72,6 +72,10 @@ public protocol SharingDataMutationAPI: Sendable {
     func updateSharedSubscription(_ subscription: Subscription, expectedRevision: Int64, workspaceID: UUID, mutationID: UUID) async throws -> SharingItemMutationResult
     func deleteSharedSubscription(id: UUID, expectedRevision: Int64, workspaceID: UUID, mutationID: UUID) async throws -> Int64
     func performSharedMutation(_ recovery: SharingMutationRecovery) async throws
+    func updateMemberLabel(membershipID: UUID, label: String, workspaceID: UUID, mutationID: UUID) async throws -> Int64
+    func removeMember(membershipID: UUID, workspaceID: UUID, mutationID: UUID) async throws -> Int64
+    func leaveWorkspace(workspaceID: UUID, mutationID: UUID) async throws
+    func deleteWorkspace(expectedRevision: Int64, workspaceID: UUID, mutationID: UUID) async throws
 }
 
 public final class SharingAPIClient: SharingUploadAPI, SharingJoinAPI, SharingInvitationAPI, SharingDataMutationAPI, @unchecked Sendable {
@@ -296,6 +300,51 @@ public final class SharingAPIClient: SharingUploadAPI, SharingJoinAPI, SharingIn
         } catch { throw SharingAPIError.invalidResponse }
     }
 
+    public func updateMemberLabel(membershipID: UUID, label: String, workspaceID: UUID, mutationID: UUID) async throws -> Int64 {
+        try Self.validateMemberLabel(label)
+        let body = try JSONSerialization.data(withJSONObject: ["label": label], options: [.sortedKeys])
+        let data = try await sendRequest(
+            path: "/v1/sharing/members/\(membershipID.uuidString.lowercased())", method: "PATCH", body: body,
+            mutationID: mutationID, workspaceHint: workspaceID
+        )
+        do { return try JSONDecoder().decode(WorkspaceMutationResponseDTO.self, from: data).workspaceRevision }
+        catch { throw SharingAPIError.invalidResponse }
+    }
+
+    public func removeMember(membershipID: UUID, workspaceID: UUID, mutationID: UUID) async throws -> Int64 {
+        let data = try await sendRequest(
+            path: "/v1/sharing/members/\(membershipID.uuidString.lowercased())", method: "DELETE",
+            mutationID: mutationID, workspaceHint: workspaceID
+        )
+        do { return try JSONDecoder().decode(WorkspaceMutationResponseDTO.self, from: data).workspaceRevision }
+        catch { throw SharingAPIError.invalidResponse }
+    }
+
+    public func leaveWorkspace(workspaceID: UUID, mutationID: UUID) async throws {
+        let data = try await sendRequest(path: "/v1/sharing/leave", method: "POST", mutationID: mutationID, workspaceHint: workspaceID)
+        do { try JSONDecoder().decode(LeaveWorkspaceResponseDTO.self, from: data).validate() }
+        catch { throw SharingAPIError.invalidResponse }
+    }
+
+    public func deleteWorkspace(expectedRevision: Int64, workspaceID: UUID, mutationID: UUID) async throws {
+        let data = try await sendRequest(
+            path: "/v1/sharing/workspace", method: "DELETE", body: try Self.expectedRevisionBody(expectedRevision),
+            mutationID: mutationID, workspaceHint: workspaceID
+        )
+        do { try JSONDecoder().decode(DeleteWorkspaceResponseDTO.self, from: data).validate() }
+        catch { throw SharingAPIError.invalidResponse }
+    }
+
+    private static func validateMemberLabel(_ label: String) throws {
+        let scalars = Array(label.unicodeScalars)
+        guard (1...30).contains(scalars.count),
+              !scalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
+              let first = scalars.first, !CharacterSet.whitespacesAndNewlines.contains(first),
+              let last = scalars.last, !CharacterSet.whitespacesAndNewlines.contains(last) else {
+            throw SharingAPIError.invalidResponse
+        }
+    }
+
     private static func subscriptionBody(_ subscription: Subscription) throws -> Data {
         var object: [String: Any] = [
             "id": subscription.id.uuidString.lowercased(), "serviceName": subscription.name,
@@ -469,6 +518,34 @@ private struct DeleteCategoryResponseDTO: Decodable {
         guard (1...9_007_199_254_740_991).contains(revision), (0...1_000).contains(uncategorizedSubscriptionCount) else {
             throw SharingAPIError.invalidResponse
         }
+    }
+}
+
+private struct LeaveWorkspaceResponseDTO: Decodable {
+    let left: Bool
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: SharingCodingKey.self)
+        try container.requireKeys(["left"])
+        left = try container.decode(Bool.self, forKey: .init("left"))
+    }
+
+    func validate() throws {
+        guard left else { throw SharingAPIError.invalidResponse }
+    }
+}
+
+private struct DeleteWorkspaceResponseDTO: Decodable {
+    let deleted: Bool
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: SharingCodingKey.self)
+        try container.requireKeys(["deleted"])
+        deleted = try container.decode(Bool.self, forKey: .init("deleted"))
+    }
+
+    func validate() throws {
+        guard deleted else { throw SharingAPIError.invalidResponse }
     }
 }
 

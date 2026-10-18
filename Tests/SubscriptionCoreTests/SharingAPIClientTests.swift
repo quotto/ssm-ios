@@ -145,6 +145,27 @@ final class SharingAPIClientTests: XCTestCase {
         XCTAssertEqual(recorder.body, body)
     }
 
+    func testMemberLabelUpdateAndLeaveValidateResponsesAndWorkspaceHint() async throws {
+        let workspaceID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+        let memberID = UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!
+        let mutationID = UUID(uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")!
+        let (client, updateRecorder) = try makeClient(response: #"{"workspaceRevision":5}"#)
+
+        let revision = try await client.updateMemberLabel(membershipID: memberID, label: "家族", workspaceID: workspaceID, mutationID: mutationID)
+
+        XCTAssertEqual(revision, 5)
+        XCTAssertEqual(updateRecorder.request?.httpMethod, "PATCH")
+        XCTAssertEqual(updateRecorder.request?.url?.path, "/v1/sharing/members/\(memberID.uuidString.lowercased())")
+        XCTAssertEqual(updateRecorder.request?.value(forHTTPHeaderField: "X-Workspace-Id"), workspaceID.uuidString.lowercased())
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: XCTUnwrap(updateRecorder.body)) as? [String: String], ["label": "家族"])
+
+        let (leaveClient, leaveRecorder) = try makeClient(response: #"{"left":true}"#)
+        try await leaveClient.leaveWorkspace(workspaceID: workspaceID, mutationID: mutationID)
+        XCTAssertEqual(leaveRecorder.request?.httpMethod, "POST")
+        XCTAssertEqual(leaveRecorder.request?.url?.path, "/v1/sharing/leave")
+        XCTAssertNil(leaveRecorder.body)
+    }
+
     func testStartUploadSendsCountsChecksumAndParsesProvisioningResponse() async throws {
         let response = #"{"workspaceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","uploadId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","expiresAt":1786838400000}"#
         let (client, recorder) = try makeClient(response: response, status: 201)

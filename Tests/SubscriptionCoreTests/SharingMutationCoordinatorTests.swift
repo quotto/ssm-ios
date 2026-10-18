@@ -51,6 +51,10 @@ private actor FakeSharingMutationAPI: SharingMutationCoordinatorAPI {
     func createSharedSubscription(_ subscription: Subscription, workspaceID: UUID, mutationID: UUID) async throws -> SharingItemMutationResult { fatalError("unused") }
     func updateSharedSubscription(_ subscription: Subscription, expectedRevision: Int64, workspaceID: UUID, mutationID: UUID) async throws -> SharingItemMutationResult { fatalError("unused") }
     func deleteSharedSubscription(id: UUID, expectedRevision: Int64, workspaceID: UUID, mutationID: UUID) async throws -> Int64 { fatalError("unused") }
+    func updateMemberLabel(membershipID: UUID, label: String, workspaceID: UUID, mutationID: UUID) async throws -> Int64 { fatalError("unused") }
+    func removeMember(membershipID: UUID, workspaceID: UUID, mutationID: UUID) async throws -> Int64 { fatalError("unused") }
+    func leaveWorkspace(workspaceID: UUID, mutationID: UUID) async throws { fatalError("unused") }
+    func deleteWorkspace(expectedRevision: Int64, workspaceID: UUID, mutationID: UUID) async throws { fatalError("unused") }
 }
 
 private func mutationSnapshot(revision: Int64, categoryName: String) throws -> ValidatedSharingSnapshot {
