@@ -5,6 +5,8 @@
 	<key>APP_ENV</key><string>$(APP_ENV)</string>
 	<key>API_BASE_URL</key><string>$(API_BASE_URL)</string>
 	<key>INVITE_BASE_URL</key><string>$(INVITE_BASE_URL)</string>
+	<key>TERMS_URL</key><string>$(TERMS_URL)</string>
+	<key>PRIVACY_URL</key><string>$(PRIVACY_URL)</string>
 	<key>FIREBASE_PROJECT_ID</key><string>$(FIREBASE_PROJECT_ID)</string>
 	<key>CFBundleDevelopmentRegion</key><string>ja</string>
 	<key>CFBundleDisplayName</key><string>シンプルサブスク管理</string>

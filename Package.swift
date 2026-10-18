@@ -8,7 +8,7 @@ let package = Package(
         .library(name: "SubscriptionCore", targets: ["SubscriptionCore"]),
     ],
     targets: [
-        .target(name: "SubscriptionCore", path: "Sources/SubscriptionCore"),
+        .target(name: "SubscriptionCore", path: "Sources/SubscriptionCore", resources: [.process("Resources")]),
         .testTarget(name: "SubscriptionCoreTests", dependencies: ["SubscriptionCore"], path: "Tests/SubscriptionCoreTests"),
     ]
 )

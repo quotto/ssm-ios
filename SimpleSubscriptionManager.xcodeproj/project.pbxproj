@@ -12,6 +12,9 @@
 		A10000000000000000000004 /* SubscriptionCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* SubscriptionCore.framework */; };
 		A10000000000000000000005 /* SubscriptionCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* SubscriptionCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A10000000000000000000006 /* SubscriptionCore.framework in Test Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* SubscriptionCore.framework */; };
+		A10000000000000000000007 /* LocalStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* LocalStore.swift */; };
+		A10000000000000000000008 /* LocalStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* LocalStoreTests.swift */; };
+		A10000000000000000000009 /* SubscriptionStore.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* SubscriptionStore.xcdatamodeld */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -34,6 +37,9 @@
 		A20000000000000000000007 /* Staging.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Staging.xcconfig; sourceTree = "<group>"; };
 		A20000000000000000000008 /* Production.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Production.xcconfig; sourceTree = "<group>"; };
 		A20000000000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A20000000000000000000010 /* LocalStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStore.swift; sourceTree = "<group>"; };
+		A20000000000000000000011 /* LocalStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStoreTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000012 /* SubscriptionStore.xcdatamodeld */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = Resources/SubscriptionStore.xcdatamodeld; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -45,15 +51,15 @@
 /* Begin PBXGroup section */
 		A80000000000000000000001 = {isa = PBXGroup; children = (A80000000000000000000009 /* Config */, A80000000000000000000002 /* Sources */, A80000000000000000000003 /* Tests */, A80000000000000000000004 /* Products */, ); sourceTree = "<group>"; };
 		A80000000000000000000002 /* Sources */ = {isa = PBXGroup; children = (A80000000000000000000005 /* App */, A80000000000000000000006 /* SubscriptionCore */, ); path = Sources; sourceTree = "<group>"; };
-		A80000000000000000000003 /* Tests */ = {isa = PBXGroup; children = (A20000000000000000000003 /* SubscriptionAmountTests.swift */, ); path = Tests/SubscriptionCoreTests; sourceTree = "<group>"; };
+		A80000000000000000000003 /* Tests */ = {isa = PBXGroup; children = (A20000000000000000000003 /* SubscriptionAmountTests.swift */, A20000000000000000000011 /* LocalStoreTests.swift */, ); path = Tests/SubscriptionCoreTests; sourceTree = "<group>"; };
 		A80000000000000000000004 /* Products */ = {isa = PBXGroup; children = (A20000000000000000000005 /* SimpleSubscriptionManager.app */, A20000000000000000000004 /* SubscriptionCore.framework */, A20000000000000000000006 /* SimpleSubscriptionManagerTests.xctest */, ); name = Products; sourceTree = "<group>"; };
 		A80000000000000000000005 /* App */ = {isa = PBXGroup; children = (A20000000000000000000001 /* SimpleSubscriptionManagerApp.swift */, ); path = App; sourceTree = "<group>"; };
-		A80000000000000000000006 /* SubscriptionCore */ = {isa = PBXGroup; children = (A20000000000000000000002 /* DomainModels.swift */, ); path = SubscriptionCore; sourceTree = "<group>"; };
+		A80000000000000000000006 /* SubscriptionCore */ = {isa = PBXGroup; children = (A20000000000000000000002 /* DomainModels.swift */, A20000000000000000000010 /* LocalStore.swift */, A20000000000000000000012 /* SubscriptionStore.xcdatamodeld */, ); path = SubscriptionCore; sourceTree = "<group>"; };
 		A80000000000000000000009 /* Config */ = {isa = PBXGroup; children = (A20000000000000000000007 /* Staging.xcconfig */, A20000000000000000000008 /* Production.xcconfig */, A20000000000000000000009 /* Info.plist */, ); path = Config; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A50000000000000000000001 /* SubscriptionCore */ = {isa = PBXNativeTarget; buildConfigurationList = A90000000000000000000003 /* Build configuration list for PBXNativeTarget "SubscriptionCore" */; buildPhases = (A70000000000000000000003 /* Frameworks */, A10000000000000000000010 /* Sources */, ); buildRules = (); dependencies = (); name = SubscriptionCore; productName = SubscriptionCore; productReference = A20000000000000000000004 /* SubscriptionCore.framework */; productType = "com.apple.product-type.framework"; };
+		A50000000000000000000001 /* SubscriptionCore */ = {isa = PBXNativeTarget; buildConfigurationList = A90000000000000000000003 /* Build configuration list for PBXNativeTarget "SubscriptionCore" */; buildPhases = (A70000000000000000000003 /* Frameworks */, A10000000000000000000010 /* Sources */, A10000000000000000000013 /* Resources */, ); buildRules = (); dependencies = (); name = SubscriptionCore; productName = SubscriptionCore; productReference = A20000000000000000000004 /* SubscriptionCore.framework */; productType = "com.apple.product-type.framework"; };
 		A50000000000000000000002 /* SimpleSubscriptionManager */ = {isa = PBXNativeTarget; buildConfigurationList = A90000000000000000000004 /* Build configuration list for PBXNativeTarget "SimpleSubscriptionManager" */; buildPhases = (A70000000000000000000001 /* Frameworks */, A10000000000000000000011 /* Sources */, A60000000000000000000001 /* Embed Frameworks */, ); buildRules = (); dependencies = (AB0000000000000000000001 /* PBXTargetDependency */, ); name = SimpleSubscriptionManager; productName = SimpleSubscriptionManager; productReference = A20000000000000000000005 /* SimpleSubscriptionManager.app */; productType = "com.apple.product-type.application"; };
 		A50000000000000000000003 /* SimpleSubscriptionManagerTests */ = {isa = PBXNativeTarget; buildConfigurationList = A90000000000000000000005 /* Build configuration list for PBXNativeTarget "SimpleSubscriptionManagerTests" */; buildPhases = (A70000000000000000000002 /* Frameworks */, A10000000000000000000012 /* Sources */, ); buildRules = (); dependencies = (AB0000000000000000000002 /* PBXTargetDependency */, AB0000000000000000000003 /* PBXTargetDependency */, ); name = SimpleSubscriptionManagerTests; productName = SimpleSubscriptionManagerTests; productReference = A20000000000000000000006 /* SimpleSubscriptionManagerTests.xctest */; productType = "com.apple.product-type.bundle.unit-test"; };
 /* End PBXNativeTarget section */
@@ -63,9 +69,10 @@
 /* End PBXProject section */
 
 /* Begin PBXSourcesBuildPhase section */
-		A10000000000000000000010 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000002 /* DomainModels.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000010 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000002 /* DomainModels.swift in Sources */, A10000000000000000000007 /* LocalStore.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
 		A10000000000000000000011 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001 /* SimpleSubscriptionManagerApp.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
-		A10000000000000000000012 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000003 /* SubscriptionAmountTests.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000012 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000003 /* SubscriptionAmountTests.swift in Sources */, A10000000000000000000008 /* LocalStoreTests.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000013 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000009 /* SubscriptionStore.xcdatamodeld in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */

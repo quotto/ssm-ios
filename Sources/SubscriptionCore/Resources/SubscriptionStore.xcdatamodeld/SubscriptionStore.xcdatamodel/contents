@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="26400" systemVersion="24A335" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="1">
+    <entity name="Category" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="color" optional="NO" attributeType="String" defaultValueString="#78909C" />
+        <attribute name="created_at" optional="YES" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="id" optional="NO" attributeType="UUID" usesScalarValueType="NO" />
+        <attribute name="name" optional="NO" attributeType="String" />
+        <attribute name="server_revision" optional="YES" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="updated_at" optional="YES" attributeType="Integer 64" usesScalarValueType="YES" />
+        <relationship name="subscriptions" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="Subscription" inverseName="category" inverseEntity="Subscription" />
+        <uniquenessConstraints>
+            <uniquenessConstraint>
+                <constraint value="id" />
+            </uniquenessConstraint>
+            <uniquenessConstraint>
+                <constraint value="name" />
+            </uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
+    <entity name="Subscription" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="amount" optional="NO" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES" />
+        <attribute name="billing_cycle" optional="NO" attributeType="String" defaultValueString="MONTHLY" />
+        <attribute name="created_at" optional="NO" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES" />
+        <attribute name="currency" optional="NO" attributeType="String" defaultValueString="JPY" />
+        <attribute name="id" optional="NO" attributeType="UUID" usesScalarValueType="NO" />
+        <attribute name="server_revision" optional="YES" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="service_name" optional="NO" attributeType="String" />
+        <attribute name="status" optional="NO" attributeType="String" defaultValueString="ACTIVE" />
+        <attribute name="updated_at" optional="NO" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES" />
+        <relationship name="category" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Category" inverseName="subscriptions" inverseEntity="Category" />
+        <uniquenessConstraints>
+            <uniquenessConstraint>
+                <constraint value="id" />
+            </uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
+    <entity name="AppSettings" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="exchange_rate_jpy_per_usd" optional="NO" attributeType="Integer 64" defaultValueString="160" usesScalarValueType="YES" />
+        <attribute name="has_local_user_changes" optional="NO" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES" />
+        <attribute name="last_preset_version_check_local_date" optional="YES" attributeType="String" />
+        <attribute name="settings_id" optional="NO" attributeType="Integer 64" defaultValueString="1" usesScalarValueType="YES" />
+        <attribute name="sharing_consent_at_epoch_millis" optional="YES" attributeType="Integer 64" usesScalarValueType="YES" />
+        <attribute name="sharing_consent_version" optional="YES" attributeType="String" />
+        <uniquenessConstraints>
+            <uniquenessConstraint>
+                <constraint value="settings_id" />
+            </uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
+</model>

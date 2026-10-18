@@ -169,3 +169,29 @@ public struct Category: Equatable, Identifiable, Sendable {
         self.color = normalizedColor
     }
 }
+
+public enum DefaultCategories {
+    public struct Entry: Equatable, Sendable {
+        public let name: String
+        public let color: String
+    }
+
+    public static let all: [Entry] = [
+        .init(name: "動画配信", color: "#EF5350"),
+        .init(name: "音楽配信", color: "#EC407A"),
+        .init(name: "ゲーム", color: "#AB47BC"),
+        .init(name: "クラウドストレージ", color: "#5C6BC0"),
+        .init(name: "コミュニケーション", color: "#42A5F5"),
+        .init(name: "電子書籍・オーディオブック", color: "#26C6DA"),
+        .init(name: "教育", color: "#26A69A"),
+        .init(name: "ニュース・雑誌", color: "#66BB6A"),
+        .init(name: "仕事・業務ツール", color: "#7E57C2"),
+        .init(name: "クリエイティブ制作", color: "#FFCA28"),
+        .init(name: "AIアシスタント", color: "#9CCC65"),
+        .init(name: "セキュリティ・VPN", color: "#FFA726"),
+        .init(name: "健康・フィットネス", color: "#8D6E63"),
+        .init(name: "ファイナンス", color: "#29B6F6"),
+        .init(name: "開発者ツール", color: "#43A047"),
+        .init(name: "その他", color: "#78909C"),
+    ]
+}

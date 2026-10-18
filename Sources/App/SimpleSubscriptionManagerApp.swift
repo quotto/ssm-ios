@@ -4,11 +4,90 @@ import SubscriptionCore
 
 @main
 struct SimpleSubscriptionManagerApp: App {
+    @StateObject private var model = AppModel()
+
     var body: some Scene {
         WindowGroup {
             RootTabView()
+                .environmentObject(model)
                 .tint(SSMStyle.primary)
         }
+    }
+}
+
+@MainActor
+private final class AppModel: ObservableObject {
+    @Published private(set) var subscriptions: [Subscription] = []
+    @Published private(set) var categories: [SubscriptionCore.Category] = []
+    @Published private(set) var exchangeRate: Int64 = 160
+    @Published var errorMessage: String?
+
+    private let store: LocalStore?
+
+    init() {
+        do {
+            store = try LocalStore()
+            reload()
+        } catch {
+            store = nil
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func reload() {
+        guard let store else { return }
+        do {
+            subscriptions = try store.subscriptions()
+            categories = try store.categories()
+            exchangeRate = try store.exchangeRate()
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func add(_ subscription: Subscription) throws {
+        guard let store else { throw LocalStoreError.corruptedStore }
+        try store.add(subscription)
+        reload()
+    }
+
+    func delete(_ subscription: Subscription) throws {
+        guard let store else { throw LocalStoreError.corruptedStore }
+        try store.deleteSubscription(id: subscription.id)
+        reload()
+    }
+
+    func update(_ subscription: Subscription) throws {
+        guard let store else { throw LocalStoreError.corruptedStore }
+        try store.update(subscription)
+        reload()
+    }
+
+    @discardableResult
+    func addCategory(name: String, color: String) throws -> SubscriptionCore.Category {
+        guard let store else { throw LocalStoreError.corruptedStore }
+        let category = try store.addCategory(name: name, color: color)
+        reload()
+        return category
+    }
+
+    func deleteCategory(_ category: SubscriptionCore.Category) throws {
+        guard let store else { throw LocalStoreError.corruptedStore }
+        try store.deleteCategory(id: category.id)
+        reload()
+    }
+
+    func updateCategory(_ category: SubscriptionCore.Category, name: String, color: String) throws {
+        guard let store else { throw LocalStoreError.corruptedStore }
+        _ = try store.updateCategory(id: category.id, name: name, color: color)
+        reload()
+    }
+
+    func updateExchangeRate(_ value: Int64) throws {
+        guard let store else { throw LocalStoreError.corruptedStore }
+        try store.setExchangeRate(value)
+        reload()
     }
 }
 
@@ -30,16 +109,16 @@ private struct RootTabView: View {
             SubscriptionListView()
                 .tabItem { Label("一覧", systemImage: "list.bullet") }
                 .tag(AppTab.list)
-            PlaceholderView(title: "サマリー", symbol: "chart.pie")
+            SummaryView()
                 .tabItem { Label("サマリー", systemImage: "chart.pie") }
                 .tag(AppTab.summary)
-            PlaceholderView(title: "カテゴリ", symbol: "square.grid.2x2")
+            CategoryListView()
                 .tabItem { Label("カテゴリ", systemImage: "square.grid.2x2") }
                 .tag(AppTab.categories)
             PlaceholderView(title: "共有", symbol: "person.2")
                 .tabItem { Label("共有", systemImage: "person.2") }
                 .tag(AppTab.sharing)
-            PlaceholderView(title: "設定", symbol: "gearshape")
+            SettingsView()
                 .tabItem { Label("設定", systemImage: "gearshape") }
                 .tag(AppTab.settings)
         }
@@ -47,22 +126,71 @@ private struct RootTabView: View {
 }
 
 private struct SubscriptionListView: View {
+    @EnvironmentObject private var model: AppModel
     @State private var showingNewSubscription = false
+    @State private var subscriptionToEdit: Subscription?
+    @State private var subscriptionToDelete: Subscription?
+    @State private var searchText = ""
+    @State private var showInactive = false
+    @State private var filterByCategory = false
+    @State private var selectedCategoryIDs: Set<UUID> = []
+    @State private var includeUncategorized = false
 
     var body: some View {
         NavigationStack {
-            ContentUnavailableView {
-                Label("登録はありません", systemImage: "rectangle.stack")
-            } description: {
-                Text("サブスクリプションを追加すると、ここに一覧が表示されます。")
-            } actions: {
-                Button("サブスクリプションを追加") {
-                    showingNewSubscription = true
+            Group {
+                if model.subscriptions.isEmpty {
+                    ContentUnavailableView {
+                        Label("登録はありません", systemImage: "rectangle.stack")
+                    } description: {
+                        Text("サブスクリプションを追加すると、ここに一覧が表示されます。")
+                    } actions: {
+                        Button("サブスクリプションを追加") { showingNewSubscription = true }
+                            .buttonStyle(.borderedProminent)
+                    }
+                } else if visibleSubscriptions.isEmpty {
+                    ContentUnavailableView("該当する登録はありません", systemImage: "magnifyingglass", description: Text("検索語や絞り込み条件を変更してください。"))
+                } else {
+                    List {
+                        ForEach(visibleSubscriptions) { subscription in
+                            Button {
+                                subscriptionToEdit = subscription
+                            } label: {
+                                SubscriptionRow(subscription: subscription)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("登録内容を編集します")
+                                .swipeActions(edge: .trailing) {
+                                    Button("削除", systemImage: "trash", role: .destructive) {
+                                        subscriptionToDelete = subscription
+                                    }
+                                }
+                        }
+                    }
+                    .listStyle(.insetGrouped)
                 }
-                .buttonStyle(.borderedProminent)
             }
             .navigationTitle("一覧")
+            .searchable(text: $searchText, prompt: "サービス名")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        Toggle("無効も表示", isOn: $showInactive)
+                        Divider()
+                        Button("カテゴリ絞り込みを解除") {
+                            filterByCategory = false
+                            selectedCategoryIDs = []
+                            includeUncategorized = false
+                        }
+                        Toggle("カテゴリなし", isOn: categoryToggle(for: nil))
+                        ForEach(model.categories) { category in
+                            Toggle(category.name, isOn: categoryToggle(for: category.id))
+                        }
+                    } label: {
+                        Label("絞り込み", systemImage: "line.3.horizontal.decrease.circle")
+                    }
+                    .accessibilityLabel("一覧を絞り込む")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingNewSubscription = true
@@ -70,20 +198,152 @@ private struct SubscriptionListView: View {
                         Label("追加", systemImage: "plus")
                     }
                     .accessibilityHint("サブスクリプションを登録します")
+                    .disabled(model.subscriptions.count >= 1_000)
                 }
             }
-            .sheet(isPresented: $showingNewSubscription) {
-                NewSubscriptionSheet()
+            .sheet(isPresented: $showingNewSubscription) { NewSubscriptionSheet() }
+            .sheet(item: $subscriptionToEdit) { NewSubscriptionSheet(existing: $0) }
+            .confirmationDialog(
+                "「\(subscriptionToDelete?.name ?? "")」を削除しますか？",
+                isPresented: Binding(
+                    get: { subscriptionToDelete != nil },
+                    set: { if !$0 { subscriptionToDelete = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("削除", role: .destructive) { deleteSelectedSubscription() }
+                Button("キャンセル", role: .cancel) { subscriptionToDelete = nil }
+            } message: {
+                Text("削除した登録は元に戻せません。")
             }
+            .alert("エラー", isPresented: errorPresented) {
+                Button("閉じる", role: .cancel) { model.errorMessage = nil }
+            } message: {
+                Text(model.errorMessage ?? "")
+            }
+            .onAppear { model.reload() }
+        }
+    }
+
+    private var errorPresented: Binding<Bool> {
+        Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })
+    }
+
+    private var visibleSubscriptions: [Subscription] {
+        model.subscriptions.filter { item in
+            let matchesSearch = searchText.isEmpty || item.name.localizedCaseInsensitiveContains(searchText)
+            let matchesStatus = showInactive || item.status == .active
+            let matchesCategory: Bool
+            if !filterByCategory {
+                matchesCategory = true
+            } else if let categoryID = item.categoryID {
+                matchesCategory = selectedCategoryIDs.contains(categoryID)
+            } else {
+                matchesCategory = includeUncategorized
+            }
+            return matchesSearch && matchesStatus && matchesCategory
+        }
+    }
+
+    private func categoryToggle(for id: UUID?) -> Binding<Bool> {
+        Binding(
+            get: { id.map(selectedCategoryIDs.contains) ?? includeUncategorized },
+            set: { selected in
+                filterByCategory = true
+                if let id {
+                    if selected { selectedCategoryIDs.insert(id) }
+                    else { selectedCategoryIDs.remove(id) }
+                } else {
+                    includeUncategorized = selected
+                }
+            }
+        )
+    }
+
+    private func deleteSelectedSubscription() {
+        guard let subscriptionToDelete else { return }
+        do { try model.delete(subscriptionToDelete) }
+        catch { model.errorMessage = error.localizedDescription }
+        self.subscriptionToDelete = nil
+    }
+}
+
+private struct SubscriptionRow: View {
+    @EnvironmentObject private var model: AppModel
+    let subscription: Subscription
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(Color(hex: categoryColor))
+                .frame(width: 5)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(subscription.name)
+                    .font(.headline)
+                    .foregroundStyle(SSMStyle.ink)
+                HStack(spacing: 6) {
+                    Text(subscription.cycle == .monthly ? "月額" : "年額")
+                    if let categoryName { Text(categoryName) }
+                    if subscription.status == .inactive {
+                        Text("無効")
+                            .fontWeight(.semibold)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Text(displayAmount)
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(SSMStyle.ink)
+        }
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var category: SubscriptionCore.Category? {
+        guard let id = subscription.categoryID else { return nil }
+        return model.categories.first { $0.id == id }
+    }
+
+    private var categoryName: String? { category?.name }
+    private var categoryColor: String { category?.color ?? "#78909C" }
+
+    private var displayAmount: String {
+        do {
+            let yen = subscription.cycle == .monthly
+                ? try subscription.monthlyYen(exchangeRate: model.exchangeRate)
+                : try subscription.annualYen(exchangeRate: model.exchangeRate)
+            return "\(yen.formatted(.number.grouping(.automatic)))円"
+        } catch {
+            return "—"
         }
     }
 }
 
 private struct NewSubscriptionSheet: View {
+    @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var amount = ""
+    @State private var cycle: BillingCycle = .monthly
+    @State private var currency: Currency = .jpy
+    @State private var categoryID: UUID?
+    @State private var isActive = true
     @State private var errorMessage: String?
+    @State private var showingNewCategory = false
+    private let existing: Subscription?
+
+    init(existing: Subscription? = nil) {
+        self.existing = existing
+        _name = State(initialValue: existing?.name ?? "")
+        _amount = State(initialValue: existing?.amount.inputString ?? "")
+        _cycle = State(initialValue: existing?.cycle ?? .monthly)
+        _currency = State(initialValue: existing?.amount.currency ?? .jpy)
+        _categoryID = State(initialValue: existing?.categoryID)
+        _isActive = State(initialValue: existing?.status != .inactive)
+    }
 
     var body: some View {
         NavigationStack {
@@ -91,8 +351,29 @@ private struct NewSubscriptionSheet: View {
                 Section("サブスクリプション") {
                     TextField("サービス名", text: $name)
                         .textInputAutocapitalization(.never)
-                    TextField("金額（円）", text: $amount)
-                        .keyboardType(.numberPad)
+                    Picker("通貨", selection: $currency) {
+                        Text("日本円（JPY）").tag(Currency.jpy)
+                        Text("米ドル（USD）").tag(Currency.usd)
+                    }
+                    Picker("支払周期", selection: $cycle) {
+                        Text("月額").tag(BillingCycle.monthly)
+                        Text("年額").tag(BillingCycle.annual)
+                    }
+                    HStack {
+                        Text(currency == .jpy ? "金額（円）" : "金額（USD）")
+                        Spacer()
+                        TextField(currency == .jpy ? "0" : "0.00", text: $amount)
+                            .multilineTextAlignment(.trailing)
+                            .keyboardType(currency == .jpy ? .numberPad : .decimalPad)
+                    }
+                    Picker("カテゴリ", selection: $categoryID) {
+                        Text("カテゴリなし").tag(UUID?.none)
+                        ForEach(model.categories) { category in
+                            Text(category.name).tag(Optional(category.id))
+                        }
+                    }
+                    Button("新しいカテゴリを作成") { showingNewCategory = true }
+                    Toggle("有効", isOn: $isActive)
                 }
                 if let errorMessage {
                     Text(errorMessage)
@@ -100,30 +381,280 @@ private struct NewSubscriptionSheet: View {
                         .accessibilityAddTraits(.isStaticText)
                 }
             }
-            .navigationTitle("新規登録")
+            .navigationTitle(existing == nil ? "サブスクを追加" : "登録内容を編集")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("キャンセル") { dismiss() }
-                }
+                ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { validate() }
-                        .disabled(name.isEmpty || amount.isEmpty)
+                    Button("保存", action: save)
+                        .disabled(!canSave)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .sheet(isPresented: $showingNewCategory) {
+            NewCategorySheet { category in categoryID = category.id }
+        }
+    }
+
+    private var canSave: Bool {
+        guard let validName = try? ValidatedName(name).value,
+              let validAmount = try? SubscriptionAmount.parse(amount, currency: currency),
+              categoryID == nil || model.categories.contains(where: { $0.id == categoryID }) else { return false }
+        guard let existing else { return true }
+        return existing.name != validName || existing.cycle != cycle || existing.amount != validAmount
+            || existing.categoryID != categoryID || existing.status != (isActive ? .active : .inactive)
+    }
+
+    private func save() {
+        do {
+            let validatedName = try ValidatedName(name).value
+            let validatedAmount = try SubscriptionAmount.parse(amount, currency: currency)
+            let subscription = Subscription(
+                name: validatedName,
+                cycle: cycle,
+                amount: validatedAmount,
+                categoryID: categoryID,
+                status: isActive ? .active : .inactive
+            )
+            if existing == nil { try model.add(subscription) }
+            else if let existing {
+                try model.update(Subscription(id: existing.id, name: subscription.name, cycle: subscription.cycle, amount: subscription.amount, categoryID: subscription.categoryID, status: subscription.status))
+            }
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+private struct SummaryView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("月額") {
+                    LabeledContent("有効なサブスクリプション", value: "\(model.subscriptions.filter { $0.status == .active }.count)件")
+                    LabeledContent("合計", value: monthlyTotal)
+                }
+            }
+            .navigationTitle("サマリー")
+            .onAppear { model.reload() }
+        }
+    }
+
+    private var monthlyTotal: String {
+        do {
+                    let values = try model.subscriptions.filter { $0.status == .active }.map { try $0.monthlyYen(exchangeRate: model.exchangeRate) }
+            return "\(values.reduce(Decimal.zero, +).formatted(.number.grouping(.automatic)))円"
+        } catch {
+            return "計算できません"
+        }
+    }
+}
+
+private struct SettingsView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var rate = "160"
+    @State private var confirmationMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("為替設定") {
+                    HStack {
+                        Text("1 USDあたり")
+                        Spacer()
+                        TextField("円", text: $rate)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 110)
+                        Text("円")
+                    }
+                    Button("保存") { saveRate() }
+                        .disabled(rate == String(model.exchangeRate))
+                }
+                Section {
+                    if let termsURL { Link("利用規約", destination: termsURL) }
+                    if let privacyURL { Link("プライバシーポリシー", destination: privacyURL) }
+                }
+            }
+            .navigationTitle("設定")
+            .onAppear {
+                model.reload()
+                rate = String(model.exchangeRate)
+            }
+            .alert("設定", isPresented: Binding(get: { confirmationMessage != nil }, set: { if !$0 { confirmationMessage = nil } })) {
+                Button("閉じる", role: .cancel) { confirmationMessage = nil }
+            } message: {
+                Text(confirmationMessage ?? "")
+            }
+        }
+    }
+
+    private var termsURL: URL? {
+        (Bundle.main.object(forInfoDictionaryKey: "TERMS_URL") as? String).flatMap { URL(string: $0) }
+    }
+
+    private var privacyURL: URL? {
+        (Bundle.main.object(forInfoDictionaryKey: "PRIVACY_URL") as? String).flatMap { URL(string: $0) }
+    }
+
+    private func saveRate() {
+        guard let value = Int64(rate), value > 0 else {
+            confirmationMessage = "為替レートは1以上の整数を入力してください。"
+            return
+        }
+        do {
+            try model.updateExchangeRate(value)
+            rate = String(model.exchangeRate)
+            confirmationMessage = "保存しました。"
+        } catch {
+            confirmationMessage = error.localizedDescription
+        }
+    }
+}
+
+private struct CategoryListView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var showingAdd = false
+    @State private var categoryToDelete: SubscriptionCore.Category?
+    @State private var categoryToEdit: SubscriptionCore.Category?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(model.categories) { category in
+                    Button {
+                        categoryToEdit = category
+                    } label: {
+                        HStack(spacing: 12) {
+                            Circle().fill(Color(hex: category.color)).frame(width: 18, height: 18)
+                            Text(category.name)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .swipeActions {
+                        Button("削除", systemImage: "trash", role: .destructive) { categoryToDelete = category }
+                    }
+                }
+            }
+            .navigationTitle("カテゴリ")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingAdd = true } label: { Label("追加", systemImage: "plus") }
+                        .disabled(model.categories.count >= 100)
+                }
+            }
+            .sheet(isPresented: $showingAdd) { NewCategorySheet() }
+            .sheet(item: $categoryToEdit) { NewCategorySheet(existing: $0) }
+            .confirmationDialog(
+                "「\(categoryToDelete?.name ?? "")」を削除しますか？",
+                isPresented: Binding(get: { categoryToDelete != nil }, set: { if !$0 { categoryToDelete = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("削除", role: .destructive) { deleteSelectedCategory() }
+                Button("キャンセル", role: .cancel) { categoryToDelete = nil }
+            } message: {
+                Text("このカテゴリを使っている登録はカテゴリなしになります。")
+            }
+            .alert("エラー", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+                Button("閉じる", role: .cancel) { model.errorMessage = nil }
+            } message: {
+                Text(model.errorMessage ?? "")
+            }
+            .onAppear { model.reload() }
+        }
+    }
+
+    private func deleteSelectedCategory() {
+        guard let categoryToDelete else { return }
+        do { try model.deleteCategory(categoryToDelete) }
+        catch { model.errorMessage = error.localizedDescription }
+        self.categoryToDelete = nil
+    }
+}
+
+private struct NewCategorySheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var color = SubscriptionCore.Category.colors[0]
+    @State private var errorMessage: String?
+    private let existing: SubscriptionCore.Category?
+    private let onCreated: ((SubscriptionCore.Category) -> Void)?
+
+    init(existing: SubscriptionCore.Category? = nil, onCreated: ((SubscriptionCore.Category) -> Void)? = nil) {
+        self.existing = existing
+        self.onCreated = onCreated
+        _name = State(initialValue: existing?.name ?? "")
+        _color = State(initialValue: existing?.color ?? SubscriptionCore.Category.colors[0])
+    }
+
+    private let columns = [GridItem(.adaptive(minimum: 38))]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("カテゴリ名", text: $name)
+                Section("色") {
+                    LazyVGrid(columns: columns, spacing: 14) {
+                        ForEach(SubscriptionCore.Category.colors, id: \.self) { choice in
+                            CategoryColorButton(color: choice, isSelected: color == choice) { color = choice }
+                        }
+                    }
+                    .padding(.vertical, 8)
+                }
+                if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+            }
+            .navigationTitle(existing == nil ? "カテゴリを追加" : "カテゴリを編集")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存", action: save).disabled(name.isEmpty)
                 }
             }
         }
         .presentationDetents([.medium, .large])
     }
 
-    private func validate() {
+    private func save() {
         do {
-            _ = try ValidatedName(name)
-            _ = try SubscriptionAmount.parse(amount, currency: .jpy)
-            // Persistence and full form behavior are introduced in the next implementation slice.
-            errorMessage = "登録処理を準備しています。"
+            if let existing { try model.updateCategory(existing, name: name, color: color) }
+            else {
+                let category = try model.addCategory(name: name, color: color)
+                onCreated?(category)
+            }
+            dismiss()
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+private struct CategoryColorButton: View {
+    let color: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Circle()
+                .fill(Color(hex: color))
+                .frame(width: 30, height: 30)
+                .overlay(selectionOutline)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(color)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var selectionOutline: some View {
+        Circle()
+            .strokeBorder(isSelected ? Color.primary : Color.clear, lineWidth: 2)
+            .padding(-4)
     }
 }
 
@@ -136,5 +667,17 @@ private struct PlaceholderView: View {
             ContentUnavailableView(title, systemImage: symbol, description: Text("この画面は順次実装します。"))
                 .navigationTitle(title)
         }
+    }
+}
+
+private extension Color {
+    init(hex: String) {
+        let digits = hex.dropFirst()
+        let value = UInt64(digits, radix: 16) ?? 0x78909C
+        self.init(
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255
+        )
     }
 }
