@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Charts
 import SubscriptionCore
 
 @main
@@ -430,13 +431,76 @@ private struct NewSubscriptionSheet: View {
 
 private struct SummaryView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var period: SummaryPeriod = .monthly
 
     var body: some View {
         NavigationStack {
-            List {
-                Section("月額") {
-                    LabeledContent("有効なサブスクリプション", value: "\(model.subscriptions.filter { $0.status == .active }.count)件")
-                    LabeledContent("合計", value: monthlyTotal)
+            Group {
+                if let snapshot {
+                    List {
+                        Section {
+                            Picker("集計期間", selection: $period) {
+                                ForEach(SummaryPeriod.allCases, id: \.self) { value in
+                                    Text(value.title).tag(value)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .accessibilityLabel("集計期間")
+
+                            LabeledContent("有効なサブスクリプション", value: "\(model.subscriptions.filter { $0.status == .active }.count)件")
+                            LabeledContent("\(period.title)の合計", value: displayAmount(snapshot))
+                            if snapshot.exceedsDisplayLimit {
+                                Text("合計が表示上限を超えています")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if !snapshot.chartCategories.isEmpty {
+                                Chart(snapshot.chartCategories) { row in
+                                    SectorMark(
+                                        angle: .value("金額", NSDecimalNumber(decimal: row.amountYen).doubleValue),
+                                        innerRadius: .ratio(0.48),
+                                        angularInset: 2
+                                    )
+                                    .foregroundStyle(by: .value("カテゴリ", row.name))
+                                    .accessibilityLabel(row.name)
+                                    .accessibilityValue("\(row.amountYen.formatted(.number.grouping(.automatic)))円")
+                                }
+                                .chartForegroundStyleScale(
+                                    domain: snapshot.chartCategories.map(\.name),
+                                    range: snapshot.chartCategories.map(chartColor)
+                                )
+                                .frame(height: 230)
+                                .accessibilityLabel("カテゴリ別の費用")
+                            } else {
+                                ContentUnavailableView("集計対象はありません", systemImage: "chart.pie")
+                                    .frame(maxWidth: .infinity, minHeight: 180)
+                            }
+                        }
+
+                        if !snapshot.categories.isEmpty {
+                            Section("カテゴリ別") {
+                                ForEach(snapshot.categories) { row in
+                                    NavigationLink(value: row) {
+                                        HStack(spacing: 10) {
+                                            Circle()
+                                                .fill(categoryColor(row))
+                                                .frame(width: 14, height: 14)
+                                                .accessibilityHidden(true)
+                                            Text(row.name)
+                                            Spacer()
+                                            Text("\(row.amountYen.formatted(.number.grouping(.automatic)))円")
+                                                .font(.subheadline.monospacedDigit())
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .navigationDestination(for: SummaryCategory.self) { row in
+                        SummaryCategoryDetailView(row: row, period: period)
+                    }
+                } else {
+                    ContentUnavailableView("集計を計算できません", systemImage: "exclamationmark.triangle", description: Text("保存データを確認して再試行してください。"))
                 }
             }
             .navigationTitle("サマリー")
@@ -444,12 +508,71 @@ private struct SummaryView: View {
         }
     }
 
-    private var monthlyTotal: String {
+    private var snapshot: SummarySnapshot? {
+        try? SummaryCalculator.calculate(
+            subscriptions: model.subscriptions,
+            categories: model.categories,
+            period: period,
+            exchangeRate: model.exchangeRate
+        )
+    }
+
+    private func displayAmount(_ snapshot: SummarySnapshot) -> String {
+        let value = snapshot.displayTotalYen.formatted(.number.grouping(.automatic))
+        return snapshot.exceedsDisplayLimit ? "\(value)円以上" : "\(value)円"
+    }
+
+    private func chartColor(_ row: SummaryCategory) -> Color {
+        guard let categoryID = row.categoryID,
+              let category = model.categories.first(where: { $0.id == categoryID }) else {
+            return Color(hex: "#78909C")
+        }
+        return Color(hex: category.color)
+    }
+
+    private func categoryColor(_ row: SummaryCategory) -> Color {
+        guard let categoryID = row.categoryID,
+              let category = model.categories.first(where: { $0.id == categoryID }) else {
+            return Color(hex: "#78909C")
+        }
+        return Color(hex: category.color)
+    }
+}
+
+private struct SummaryCategoryDetailView: View {
+    @EnvironmentObject private var model: AppModel
+    let row: SummaryCategory
+    let period: SummaryPeriod
+
+    var body: some View {
+        List {
+            Section("\(period.title)の合計") {
+                LabeledContent("合計", value: "\(row.amountYen.formatted(.number.grouping(.automatic)))円")
+            }
+            Section("サブスクリプション") {
+                ForEach(items) { item in
+                    LabeledContent(item.name, value: amount(for: item))
+                }
+            }
+        }
+        .navigationTitle(row.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var items: [Subscription] {
+        model.subscriptions
+            .filter { row.subscriptionIDs.contains($0.id) && $0.status == .active }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private func amount(for item: Subscription) -> String {
         do {
-                    let values = try model.subscriptions.filter { $0.status == .active }.map { try $0.monthlyYen(exchangeRate: model.exchangeRate) }
-            return "\(values.reduce(Decimal.zero, +).formatted(.number.grouping(.automatic)))円"
+            let yen = period == .monthly
+                ? try item.monthlyYen(exchangeRate: model.exchangeRate)
+                : try item.annualYen(exchangeRate: model.exchangeRate)
+            return "\(yen.formatted(.number.grouping(.automatic)))円"
         } catch {
-            return "計算できません"
+            return "—"
         }
     }
 }

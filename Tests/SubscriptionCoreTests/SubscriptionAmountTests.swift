@@ -59,4 +59,53 @@ final class SubscriptionAmountTests: XCTestCase {
         XCTAssertThrowsError(try Category(name: "独自", color: "#123456"))
         XCTAssertThrowsError(try Category(name: "形式不正", color: "42A5F5"))
     }
+
+    func testSummaryGroupsActiveItemsAndConvertsBeforePeriodRounding() throws {
+        let video = try Category(name: "動画", color: "#EF5350")
+        let music = try Category(name: "音楽", color: "#EC407A")
+        let items = [
+            Subscription(name: "動画A", cycle: .monthly, amount: try .init(minorUnits: 1_200, currency: .jpy), categoryID: video.id),
+            Subscription(name: "動画B", cycle: .monthly, amount: try .init(minorUnits: 500, currency: .jpy), categoryID: video.id),
+            Subscription(name: "音楽", cycle: .annual, amount: try .init(minorUnits: 1_200, currency: .usd), categoryID: music.id),
+            Subscription(name: "停止中", cycle: .monthly, amount: try .init(minorUnits: 9_999, currency: .jpy), status: .inactive),
+        ]
+
+        let monthly = try SummaryCalculator.calculate(subscriptions: items, categories: [video, music], period: .monthly, exchangeRate: 160)
+        let annual = try SummaryCalculator.calculate(subscriptions: items, categories: [video, music], period: .annual, exchangeRate: 160)
+
+        XCTAssertEqual(monthly.totalYen, 1_860)
+        XCTAssertEqual(monthly.categories.map(\.name), ["動画", "音楽"])
+        XCTAssertEqual(annual.totalYen, 22_320)
+        XCTAssertEqual(monthly.categories.first?.subscriptionIDs.count, 2)
+    }
+
+    func testSummaryChartGroupsItemsAfterSeventhAndKeepsOtherDistinctFromUncategorized() throws {
+        let categories = try (0..<8).map { index in
+            try Category(name: "カテゴリ\(index)", color: Category.colors[index])
+        }
+        let items = try categories.enumerated().map { index, category in
+            Subscription(name: "登録\(index)", cycle: .monthly, amount: try .init(minorUnits: Int64(100 - index), currency: .jpy), categoryID: category.id)
+        } + [Subscription(name: "カテゴリなし", cycle: .monthly, amount: try .init(minorUnits: 1, currency: .jpy))]
+
+        let result = try SummaryCalculator.calculate(subscriptions: items, categories: categories, period: .monthly, exchangeRate: 160)
+        let chart = result.chartCategories
+
+        XCTAssertEqual(chart.count, 8)
+        XCTAssertEqual(chart.last?.name, "その他")
+        XCTAssertEqual(chart.last?.amountYen, 94)
+        XCTAssertNotEqual(chart.first?.id, chart.last?.id)
+    }
+
+    func testSummaryRejectsDuplicateCategoryIdentifiersInsteadOfReturningPartialTotals() throws {
+        let id = UUID()
+        let first = try Category(id: id, name: "一つ目", color: "#EF5350")
+        let duplicate = try Category(id: id, name: "二つ目", color: "#EC407A")
+
+        XCTAssertThrowsError(try SummaryCalculator.calculate(
+            subscriptions: [],
+            categories: [first, duplicate],
+            period: .monthly,
+            exchangeRate: 160
+        ))
+    }
 }

@@ -15,6 +15,13 @@ public enum SubscriptionStatus: String, CaseIterable, Sendable {
     case inactive = "INACTIVE"
 }
 
+public enum SummaryPeriod: String, CaseIterable, Sendable {
+    case monthly
+    case annual
+
+    public var title: String { self == .monthly ? "月額" : "年額" }
+}
+
 public enum DomainValidationError: Error, Equatable, LocalizedError {
     case invalidName
     case controlCharacter
@@ -23,6 +30,8 @@ public enum DomainValidationError: Error, Equatable, LocalizedError {
     case invalidExchangeRate
     case calculationTooLarge
     case invalidCategoryColor
+    case invalidCategoryReference
+    case summaryCalculationFailed
 
     public var errorDescription: String? {
         switch self {
@@ -33,7 +42,97 @@ public enum DomainValidationError: Error, Equatable, LocalizedError {
         case .invalidExchangeRate: "換算レートは1以上の整数を入力してください"
         case .calculationTooLarge: "計算結果が大きすぎます"
         case .invalidCategoryColor: "カテゴリカラーが不正です"
+        case .invalidCategoryReference: "登録データのカテゴリを読み込めません。再読み込みしてください"
+        case .summaryCalculationFailed: "合計を計算できませんでした。再試行してください"
         }
+    }
+}
+
+public struct SummaryCategory: Equatable, Hashable, Identifiable, Sendable {
+    public let categoryID: UUID?
+    public let name: String
+    public let amountYen: Decimal
+    public let subscriptionIDs: [UUID]
+
+    public var id: String {
+        if let categoryID { return categoryID.uuidString }
+        return name == "その他" ? "other" : "uncategorized"
+    }
+}
+
+public struct SummarySnapshot: Equatable, Sendable {
+    public let period: SummaryPeriod
+    public let totalYen: Decimal
+    public let categories: [SummaryCategory]
+
+    public var exceedsDisplayLimit: Bool { totalYen > Decimal(1_000_000_000_000) }
+    public var displayTotalYen: Decimal { min(totalYen, Decimal(1_000_000_000_000)) }
+
+    public var chartCategories: [SummaryCategory] {
+        let positive = categories.filter { $0.amountYen > 0 }
+        guard positive.count > 7 else { return positive }
+        let visible = Array(positive.prefix(7))
+        let remainder = positive.dropFirst(7)
+        let otherTotal = remainder.reduce(Decimal.zero) { $0 + $1.amountYen }
+        let otherIDs = remainder.flatMap(\.subscriptionIDs)
+        return visible + [SummaryCategory(categoryID: nil, name: "その他", amountYen: otherTotal, subscriptionIDs: otherIDs)]
+    }
+}
+
+public enum SummaryCalculator {
+    public static func calculate(
+        subscriptions: [Subscription],
+        categories: [Category],
+        period: SummaryPeriod,
+        exchangeRate: Int64
+    ) throws -> SummarySnapshot {
+        guard exchangeRate > 0 else { throw DomainValidationError.invalidExchangeRate }
+        var categoriesByID: [UUID: Category] = [:]
+        for category in categories {
+            guard categoriesByID.updateValue(category, forKey: category.id) == nil else {
+                throw DomainValidationError.invalidCategoryReference
+            }
+        }
+        var totals: [UUID?: Decimal] = [:]
+        var idsByCategory: [UUID?: [UUID]] = [:]
+        var namesByCategory: [UUID?: String] = [nil: "カテゴリなし"]
+
+        for subscription in subscriptions where subscription.status == .active {
+            if let id = subscription.categoryID {
+                guard let category = categoriesByID[id] else { throw DomainValidationError.invalidCategoryReference }
+                namesByCategory[id] = category.name
+            }
+            let value: Decimal
+            switch period {
+            case .monthly: value = try subscription.monthlyYen(exchangeRate: exchangeRate)
+            case .annual: value = try subscription.annualYen(exchangeRate: exchangeRate)
+            }
+            let currentTotal = totals[subscription.categoryID, default: .zero]
+            totals[subscription.categoryID] = try add(currentTotal, value)
+            idsByCategory[subscription.categoryID, default: []].append(subscription.id)
+        }
+
+        let rows = try totals.map { categoryID, amount -> SummaryCategory in
+            guard let name = namesByCategory[categoryID] else { throw DomainValidationError.invalidCategoryReference }
+            return SummaryCategory(categoryID: categoryID, name: name, amountYen: amount, subscriptionIDs: idsByCategory[categoryID, default: []])
+        }.sorted {
+            if $0.amountYen != $1.amountYen { return $0.amountYen > $1.amountYen }
+            let nameOrder = $0.name.localizedCaseInsensitiveCompare($1.name)
+            if nameOrder != .orderedSame { return nameOrder == .orderedAscending }
+            return $0.id < $1.id
+        }
+        let total = try rows.reduce(Decimal.zero) { try add($0, $1.amountYen) }
+        return SummarySnapshot(period: period, totalYen: total, categories: rows)
+    }
+
+    private static func add(_ lhs: Decimal, _ rhs: Decimal) throws -> Decimal {
+        var left = lhs
+        var right = rhs
+        var result = Decimal.zero
+        guard NSDecimalAdd(&result, &left, &right, .plain) == .noError, !result.isNaN else {
+            throw DomainValidationError.summaryCalculationFailed
+        }
+        return result
     }
 }
 
