@@ -219,6 +219,33 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertNil(try store.pendingSharingMutation())
     }
 
+    func testConfirmedMemberLeaveClearsSharedDataAndRestoresFreshDefaultCategories() throws {
+        let store = try LocalStore(inMemory: true)
+        try store.replaceSharedSnapshot(try makeMemberSharedSnapshot(), replacingLocalData: true)
+
+        try store.completeSharingLeave(workspaceID: try XCTUnwrap(store.sharingWorkspaceID()))
+
+        XCTAssertNil(try store.sharingWorkspaceID())
+        XCTAssertTrue(try store.subscriptions().isEmpty)
+        XCTAssertEqual(try store.categories().map(\.name), DefaultCategories.all.map(\.name).sorted())
+        XCTAssertTrue(try store.hasLocalUserChanges() == false)
+    }
+
+    func testConfirmedOwnerWorkspaceDeletionKeepsDataAsLocalChanges() throws {
+        let store = try LocalStore(inMemory: true)
+        try store.replaceSharedSnapshot(try makeSharedSnapshot(revision: 1), replacingLocalData: true)
+        let originalSubscriptions = try store.subscriptions()
+        let originalCategories = try store.categories()
+        let workspaceID = try XCTUnwrap(store.sharingWorkspaceID())
+
+        try store.completeSharingWorkspaceDeletion(workspaceID: workspaceID)
+
+        XCTAssertNil(try store.sharingWorkspaceID())
+        XCTAssertEqual(try store.subscriptions(), originalSubscriptions)
+        XCTAssertEqual(try store.categories(), originalCategories)
+        XCTAssertTrue(try store.hasLocalUserChanges())
+    }
+
     func testExpiredUploadCleanupRequiresTenMinuteGraceAndPreservesLocalRows() throws {
         let store = try LocalStore(inMemory: true)
         let categories = try store.categories()
@@ -254,5 +281,21 @@ final class LocalStoreTests: XCTestCase {
             subscriptions: [SharingSubscriptionInput(id: "33333333-3333-4333-8333-333333333333", serviceName: "共有登録", billingCycle: "MONTHLY", amount: 1_200, currency: "JPY", categoryID: "22222222-2222-4222-8222-222222222222", status: "ACTIVE", revision: 1, createdAt: 10, updatedAt: 20)]
         )
         return try ValidatedSharingSnapshot(snapshot: snapshot, selfMembership: SharingSelfMembershipInput(membershipID: "11111111-1111-4111-8111-111111111111", role: "OWNER"))
+    }
+
+    private func makeMemberSharedSnapshot() throws -> ValidatedSharingSnapshot {
+        try ValidatedSharingSnapshot(
+            snapshot: SharingSnapshotInput(
+                workspaceID: "00000000-0000-4000-8000-000000000001",
+                workspaceRevision: 1,
+                members: [
+                    SharingMemberInput(membershipID: "11111111-1111-4111-8111-111111111111", role: "OWNER", label: "オーナー"),
+                    SharingMemberInput(membershipID: "22222222-2222-4222-8222-222222222222", role: "MEMBER", label: "家族")
+                ],
+                categories: [SharingCategoryInput(id: "33333333-3333-4333-8333-333333333333", name: "動画", color: "#42A5F5", revision: 1, createdAt: 10, updatedAt: 20)],
+                subscriptions: [SharingSubscriptionInput(id: "44444444-4444-4444-8444-444444444444", serviceName: "共有登録", billingCycle: "MONTHLY", amount: 1_200, currency: "JPY", categoryID: "33333333-3333-4333-8333-333333333333", status: "ACTIVE", revision: 1, createdAt: 10, updatedAt: 20)]
+            ),
+            selfMembership: SharingSelfMembershipInput(membershipID: "22222222-2222-4222-8222-222222222222", role: "MEMBER")
+        )
     }
 }

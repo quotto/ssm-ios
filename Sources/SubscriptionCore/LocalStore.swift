@@ -44,6 +44,13 @@ public struct SharingMutationRecovery: Equatable, Sendable {
     public let requestBody: Data
 }
 
+public struct SharingExitRecovery: Equatable, Sendable {
+    public let operationType: String
+    public let workspaceID: UUID
+    public let mutationID: UUID
+    public let expectedWorkspaceRevision: Int64?
+}
+
 public final class LocalStore {
     private let container: NSPersistentContainer
     private let context: NSManagedObjectContext
@@ -657,6 +664,111 @@ public final class LocalStore {
         }
     }
 
+    public func completeSharingLeave(workspaceID: UUID) throws {
+        try context.performAndWait {
+            let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingState")
+            stateRequest.fetchLimit = 2
+            guard let state = try context.fetch(stateRequest).first,
+                  state.value(forKey: "workspace_id") as? String == workspaceID.uuidString.lowercased(),
+                  state.value(forKey: "role") as? String == SharingRole.member.rawValue else {
+                throw LocalStoreError.workspaceMismatch
+            }
+            try deleteAllObjects(entityName: "Subscription")
+            try deleteAllObjects(entityName: "Category")
+            try deleteAllObjects(entityName: "SharingMember")
+            context.delete(state)
+            try deleteSharingUploadRowsInContext()
+            insertDefaultCategoriesInContext()
+            let settingsRequest = NSFetchRequest<NSManagedObject>(entityName: "AppSettings")
+            settingsRequest.fetchLimit = 1
+            guard let settings = try context.fetch(settingsRequest).first else { throw LocalStoreError.corruptedStore }
+            settings.setValue(false, forKey: "has_local_user_changes")
+            try saveTransaction()
+        }
+    }
+
+    public func completeSharingWorkspaceDeletion(workspaceID: UUID) throws {
+        try context.performAndWait {
+            let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingState")
+            stateRequest.fetchLimit = 2
+            guard let state = try context.fetch(stateRequest).first,
+                  state.value(forKey: "workspace_id") as? String == workspaceID.uuidString.lowercased(),
+                  state.value(forKey: "role") as? String == SharingRole.owner.rawValue else {
+                throw LocalStoreError.workspaceMismatch
+            }
+            for entityName in ["Subscription", "Category"] {
+                try deleteSharingRevisions(entityName: entityName)
+            }
+            try deleteAllObjects(entityName: "SharingMember")
+            context.delete(state)
+            try deleteSharingUploadRowsInContext()
+            let settingsRequest = NSFetchRequest<NSManagedObject>(entityName: "AppSettings")
+            settingsRequest.fetchLimit = 1
+            guard let settings = try context.fetch(settingsRequest).first else { throw LocalStoreError.corruptedStore }
+            settings.setValue(true, forKey: "has_local_user_changes")
+            try saveTransaction()
+        }
+    }
+
+    public func beginSharingLeave(workspaceID: UUID, mutationID: UUID, createdAt: Int64 = Int64(Date().timeIntervalSince1970 * 1_000)) throws {
+        try beginSharingExitOperation(type: "LEAVE", workspaceID: workspaceID, mutationID: mutationID, expectedWorkspaceRevision: nil, createdAt: createdAt)
+    }
+
+    public func beginSharingWorkspaceDeletion(workspaceID: UUID, expectedRevision: Int64, mutationID: UUID, createdAt: Int64 = Int64(Date().timeIntervalSince1970 * 1_000)) throws {
+        guard (1...9_007_199_254_740_991).contains(expectedRevision) else { throw LocalStoreError.corruptedStore }
+        try beginSharingExitOperation(type: "CLOUD_DELETE", workspaceID: workspaceID, mutationID: mutationID, expectedWorkspaceRevision: expectedRevision, createdAt: createdAt)
+    }
+
+    public func pendingSharingExitRecovery() throws -> SharingExitRecovery? {
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
+            request.fetchLimit = 2
+            let operations = try context.fetch(request)
+            guard operations.count <= 1 else { throw LocalStoreError.corruptedStore }
+            guard let operation = operations.first else { return nil }
+            guard let type = operation.value(forKey: "operation_type") as? String,
+                  type == "LEAVE" || type == "CLOUD_DELETE",
+                  let workspaceValue = operation.value(forKey: "workspace_id") as? String,
+                  let workspaceID = Self.canonicalUUID(workspaceValue) else { throw LocalStoreError.corruptedStore }
+            let mutationValue: String?
+            if type == "LEAVE" { mutationValue = operation.value(forKey: "item_mutation_id") as? String }
+            else { mutationValue = operation.value(forKey: "delete_mutation_id") as? String }
+            guard let mutationValue, let mutationID = Self.canonicalUUID(mutationValue) else { throw LocalStoreError.corruptedStore }
+            let expectedRevision = operation.value(forKey: "expected_workspace_revision") as? Int64
+            guard (type == "LEAVE" && expectedRevision == nil)
+                    || (type == "CLOUD_DELETE" && expectedRevision.map({ (1...9_007_199_254_740_991).contains($0) }) == true) else {
+                throw LocalStoreError.corruptedStore
+            }
+            return SharingExitRecovery(operationType: type, workspaceID: workspaceID, mutationID: mutationID, expectedWorkspaceRevision: expectedRevision)
+        }
+    }
+
+    private func beginSharingExitOperation(type: String, workspaceID: UUID, mutationID: UUID, expectedWorkspaceRevision: Int64?, createdAt: Int64) throws {
+        try context.performAndWait {
+            let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingState")
+            stateRequest.fetchLimit = 2
+            guard let state = try context.fetch(stateRequest).first,
+                  state.value(forKey: "workspace_id") as? String == workspaceID.uuidString.lowercased(),
+                  (type == "LEAVE" ? state.value(forKey: "role") as? String == SharingRole.member.rawValue : state.value(forKey: "role") as? String == SharingRole.owner.rawValue) else {
+                throw LocalStoreError.workspaceMismatch
+            }
+            let operationRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
+            operationRequest.fetchLimit = 1
+            guard try context.fetch(operationRequest).isEmpty else { throw LocalStoreError.sharingOperationInProgress }
+            let operation = NSEntityDescription.insertNewObject(forEntityName: "SharingOperation", into: context)
+            operation.setValue(Int64(1), forKey: "operation_id")
+            operation.setValue(type, forKey: "operation_type")
+            operation.setValue(workspaceID.uuidString.lowercased(), forKey: "workspace_id")
+            operation.setValue(createdAt, forKey: "created_at")
+            if type == "LEAVE" { operation.setValue(mutationID.uuidString.lowercased(), forKey: "item_mutation_id") }
+            else {
+                operation.setValue(mutationID.uuidString.lowercased(), forKey: "delete_mutation_id")
+                operation.setValue(expectedWorkspaceRevision, forKey: "expected_workspace_revision")
+            }
+            try saveTransaction()
+        }
+    }
+
     public func pendingSharingOperationType() throws -> String? {
         try context.performAndWait {
             let request = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
@@ -945,6 +1057,27 @@ public final class LocalStore {
         for entityName in ["SharingOperation", "SharingUploadCategory", "SharingUploadSubscription", "SharingUploadChunk"] {
             let request = NSFetchRequest<NSManagedObject>(entityName: entityName)
             for row in try context.fetch(request) { context.delete(row) }
+        }
+    }
+
+    private func deleteAllObjects(entityName: String) throws {
+        let request = NSFetchRequest<NSManagedObject>(entityName: entityName)
+        for object in try context.fetch(request) { context.delete(object) }
+    }
+
+    private func deleteSharingRevisions(entityName: String) throws {
+        let request = NSFetchRequest<NSManagedObject>(entityName: entityName)
+        for object in try context.fetch(request) {
+            object.setValue(nil, forKey: "server_revision")
+        }
+    }
+
+    private func insertDefaultCategoriesInContext() {
+        for entry in DefaultCategories.all {
+            let category = NSEntityDescription.insertNewObject(forEntityName: "Category", into: context)
+            category.setValue(UUID(), forKey: "id")
+            category.setValue(entry.name, forKey: "name")
+            category.setValue(entry.color, forKey: "color")
         }
     }
 
