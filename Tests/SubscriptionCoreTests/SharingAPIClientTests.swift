@@ -101,6 +101,29 @@ final class SharingAPIClientTests: XCTestCase {
         }
     }
 
+    func testSharedCategoryMutationUsesExpectedRevisionAndStandardColor() async throws {
+        let (client, createRecorder) = try makeClient(response: #"{"itemRevision":1,"workspaceRevision":4}"#, status: 201)
+        let workspaceID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+        let categoryID = UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!
+        let mutationID = UUID(uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")!
+        let category = try SubscriptionCore.Category(id: categoryID, name: "動画", color: "#42A5F5")
+
+        let created = try await client.createSharedCategory(category, workspaceID: workspaceID, mutationID: mutationID)
+        XCTAssertEqual(created.itemRevision, 1)
+        XCTAssertEqual(createRecorder.request?.httpMethod, "POST")
+        XCTAssertEqual(createRecorder.request?.value(forHTTPHeaderField: "X-Mutation-Id"), mutationID.uuidString.lowercased())
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: XCTUnwrap(createRecorder.body)) as? [String: String], ["id": categoryID.uuidString.lowercased(), "name": "動画", "color": "#42A5F5"])
+
+        let (updateClient, updateRecorder) = try makeClient(response: #"{"itemRevision":2,"workspaceRevision":5}"#)
+        let updated = try await updateClient.updateSharedCategory(category, expectedRevision: 1, workspaceID: workspaceID, mutationID: mutationID)
+        XCTAssertEqual(updated.itemRevision, 2)
+        XCTAssertEqual(updateRecorder.request?.httpMethod, "PATCH")
+        XCTAssertTrue(updateRecorder.request?.url?.path.hasSuffix("/categories/\(categoryID.uuidString.lowercased())") == true)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(updateRecorder.body)) as? [String: Any])
+        XCTAssertEqual(body["expectedRevision"] as? Int, 1)
+        XCTAssertEqual(body["color"] as? String, "#42A5F5")
+    }
+
     func testStartUploadSendsCountsChecksumAndParsesProvisioningResponse() async throws {
         let response = #"{"workspaceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","uploadId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","expiresAt":1786838400000}"#
         let (client, recorder) = try makeClient(response: response, status: 201)
