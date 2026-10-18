@@ -35,6 +35,15 @@ public enum LocalStoreError: Error, Equatable, LocalizedError {
     }
 }
 
+public struct SharingMutationRecovery: Equatable, Sendable {
+    public let operationType: String
+    public let workspaceID: UUID
+    public let targetID: UUID
+    public let mutationID: UUID
+    public let expectedRevision: Int64?
+    public let requestBody: Data
+}
+
 public final class LocalStore {
     private let container: NSPersistentContainer
     private let context: NSManagedObjectContext
@@ -583,6 +592,68 @@ public final class LocalStore {
             operation.setValue("JOIN", forKey: "operation_type")
             operation.setValue(createdAt, forKey: "created_at")
             try saveTransaction()
+        }
+    }
+
+    public func beginSharingMutation(
+        operationType: String,
+        targetID: UUID,
+        mutationID: UUID,
+        expectedRevision: Int64? = nil,
+        requestBody: Data,
+        createdAt: Int64 = Int64(Date().timeIntervalSince1970 * 1_000)
+    ) throws {
+        let validTypes: Set<String> = ["CATEGORY_CREATE", "CATEGORY_UPDATE", "CATEGORY_DELETE", "SUBSCRIPTION_CREATE", "SUBSCRIPTION_UPDATE", "SUBSCRIPTION_DELETE"]
+        guard validTypes.contains(operationType),
+              expectedRevision.map({ (1...9_007_199_254_740_991).contains($0) }) ?? true,
+              let bodyString = String(data: requestBody, encoding: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: requestBody), json is [String: Any],
+              requestBody.count <= 16_384 else { throw LocalStoreError.corruptedStore }
+        try context.performAndWait {
+            let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingState")
+            stateRequest.fetchLimit = 2
+            guard try context.fetch(stateRequest).count == 1,
+                  let state = try context.fetch(stateRequest).first,
+                  let workspaceValue = state.value(forKey: "workspace_id") as? String,
+                  Self.canonicalUUID(workspaceValue) != nil else { throw LocalStoreError.sharingAlreadyActive }
+            let operationRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
+            operationRequest.fetchLimit = 1
+            guard try context.fetch(operationRequest).isEmpty else { throw LocalStoreError.sharingOperationInProgress }
+            let operation = NSEntityDescription.insertNewObject(forEntityName: "SharingOperation", into: context)
+            operation.setValue(Int64(1), forKey: "operation_id")
+            operation.setValue(operationType, forKey: "operation_type")
+            operation.setValue(workspaceValue, forKey: "workspace_id")
+            operation.setValue(targetID.uuidString.lowercased(), forKey: "target_item_id")
+            operation.setValue(mutationID.uuidString.lowercased(), forKey: "item_mutation_id")
+            operation.setValue(expectedRevision, forKey: "expected_item_revision")
+            operation.setValue(bodyString, forKey: "request_body")
+            operation.setValue(createdAt, forKey: "created_at")
+            try saveTransaction()
+        }
+    }
+
+    public func pendingSharingMutation() throws -> SharingMutationRecovery? {
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
+            request.fetchLimit = 2
+            let operations = try context.fetch(request)
+            guard operations.count <= 1 else { throw LocalStoreError.corruptedStore }
+            guard let operation = operations.first else { return nil }
+            let operationType = operation.value(forKey: "operation_type") as? String ?? ""
+            guard ["CATEGORY_CREATE", "CATEGORY_UPDATE", "CATEGORY_DELETE", "SUBSCRIPTION_CREATE", "SUBSCRIPTION_UPDATE", "SUBSCRIPTION_DELETE"].contains(operationType),
+                  let workspaceValue = operation.value(forKey: "workspace_id") as? String,
+                  let workspaceID = Self.canonicalUUID(workspaceValue),
+                  let targetValue = operation.value(forKey: "target_item_id") as? String,
+                  let targetID = Self.canonicalUUID(targetValue),
+                  let mutationValue = operation.value(forKey: "item_mutation_id") as? String,
+                  let mutationID = Self.canonicalUUID(mutationValue),
+                  let bodyString = operation.value(forKey: "request_body") as? String,
+                  let body = bodyString.data(using: .utf8),
+                  let json = try? JSONSerialization.jsonObject(with: body), json is [String: Any],
+                  body.count <= 16_384 else { throw LocalStoreError.corruptedStore }
+            let revision = operation.value(forKey: "expected_item_revision") as? Int64
+            guard revision.map({ (1...9_007_199_254_740_991).contains($0) }) ?? true else { throw LocalStoreError.corruptedStore }
+            return SharingMutationRecovery(operationType: operationType, workspaceID: workspaceID, targetID: targetID, mutationID: mutationID, expectedRevision: revision, requestBody: body)
         }
     }
 

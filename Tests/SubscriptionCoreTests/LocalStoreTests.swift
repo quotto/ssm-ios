@@ -194,6 +194,31 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertEqual(try reopened.subscriptions(), [item])
     }
 
+    func testSharedMutationRequestBodyAndRevisionAreDurableUntilSnapshotApply() throws {
+        let store = try LocalStore(inMemory: true)
+        let snapshot = try makeSharedSnapshot(revision: 1)
+        try store.replaceSharedSnapshot(snapshot, replacingLocalData: true)
+        let mutationID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+        let targetID = UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!
+        let body = Data(##"{"color":"#42A5F5","expectedRevision":7,"name":"動画"}"##.utf8)
+
+        try store.beginSharingMutation(
+            operationType: "CATEGORY_UPDATE", targetID: targetID, mutationID: mutationID,
+            expectedRevision: 7, requestBody: body
+        )
+
+        let recovery = try XCTUnwrap(store.pendingSharingMutation())
+        XCTAssertEqual(recovery.operationType, "CATEGORY_UPDATE")
+        XCTAssertEqual(recovery.targetID, targetID)
+        XCTAssertEqual(recovery.mutationID, mutationID)
+        XCTAssertEqual(recovery.expectedRevision, 7)
+        XCTAssertEqual(recovery.requestBody, body)
+        XCTAssertEqual(recovery.workspaceID, snapshot.workspaceID)
+
+        try store.replaceSharedSnapshot(snapshot, replacingLocalData: true)
+        XCTAssertNil(try store.pendingSharingMutation())
+    }
+
     func testExpiredUploadCleanupRequiresTenMinuteGraceAndPreservesLocalRows() throws {
         let store = try LocalStore(inMemory: true)
         let categories = try store.categories()

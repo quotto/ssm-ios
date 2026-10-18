@@ -71,6 +71,7 @@ public protocol SharingDataMutationAPI: Sendable {
     func createSharedSubscription(_ subscription: Subscription, workspaceID: UUID, mutationID: UUID) async throws -> SharingItemMutationResult
     func updateSharedSubscription(_ subscription: Subscription, expectedRevision: Int64, workspaceID: UUID, mutationID: UUID) async throws -> SharingItemMutationResult
     func deleteSharedSubscription(id: UUID, expectedRevision: Int64, workspaceID: UUID, mutationID: UUID) async throws -> Int64
+    func performSharedMutation(_ recovery: SharingMutationRecovery) async throws
 }
 
 public final class SharingAPIClient: SharingUploadAPI, SharingJoinAPI, SharingInvitationAPI, SharingDataMutationAPI, @unchecked Sendable {
@@ -261,6 +262,38 @@ public final class SharingAPIClient: SharingUploadAPI, SharingJoinAPI, SharingIn
         )
         do { return try JSONDecoder().decode(WorkspaceMutationResponseDTO.self, from: data).workspaceRevision }
         catch { throw SharingAPIError.invalidResponse }
+    }
+
+    public func performSharedMutation(_ recovery: SharingMutationRecovery) async throws {
+        let path: String
+        let method: String
+        let successStatus: Set<Int>
+        let responseKind: String
+        switch recovery.operationType {
+        case "CATEGORY_CREATE":
+            path = "/v1/sharing/categories"; method = "POST"; successStatus = [201]; responseKind = "item"
+        case "CATEGORY_UPDATE":
+            path = "/v1/sharing/categories/\(recovery.targetID.uuidString.lowercased())"; method = "PATCH"; successStatus = [200]; responseKind = "item"
+        case "CATEGORY_DELETE":
+            path = "/v1/sharing/categories/\(recovery.targetID.uuidString.lowercased())"; method = "DELETE"; successStatus = [200]; responseKind = "categoryDelete"
+        case "SUBSCRIPTION_CREATE":
+            path = "/v1/sharing/subscriptions"; method = "POST"; successStatus = [201]; responseKind = "item"
+        case "SUBSCRIPTION_UPDATE":
+            path = "/v1/sharing/subscriptions/\(recovery.targetID.uuidString.lowercased())"; method = "PATCH"; successStatus = [200]; responseKind = "item"
+        case "SUBSCRIPTION_DELETE":
+            path = "/v1/sharing/subscriptions/\(recovery.targetID.uuidString.lowercased())"; method = "DELETE"; successStatus = [200]; responseKind = "workspace"
+        default:
+            throw SharingAPIError.invalidResponse
+        }
+        let data = try await sendRequest(path: path, method: method, body: recovery.requestBody, mutationID: recovery.mutationID, workspaceHint: recovery.workspaceID, expectedStatusCodes: successStatus)
+        do {
+            switch responseKind {
+            case "item": _ = try Self.decodeItemMutation(data)
+            case "categoryDelete": _ = try JSONDecoder().decode(DeleteCategoryResponseDTO.self, from: data)
+            case "workspace": _ = try JSONDecoder().decode(WorkspaceMutationResponseDTO.self, from: data)
+            default: throw SharingAPIError.invalidResponse
+            }
+        } catch { throw SharingAPIError.invalidResponse }
     }
 
     private static func subscriptionBody(_ subscription: Subscription) throws -> Data {

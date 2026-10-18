@@ -124,6 +124,27 @@ final class SharingAPIClientTests: XCTestCase {
         XCTAssertEqual(body["color"] as? String, "#42A5F5")
     }
 
+    func testRecoverableMutationReplaysStoredBodyAndIdentityExactly() async throws {
+        let body = Data(##"{"expectedRevision":7,"name":"動画","color":"#42A5F5"}"##.utf8)
+        let (client, recorder) = try makeClient(response: #"{"itemRevision":8,"workspaceRevision":12}"#)
+        let recovery = SharingMutationRecovery(
+            operationType: "CATEGORY_UPDATE",
+            workspaceID: UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!,
+            targetID: UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!,
+            mutationID: UUID(uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")!,
+            expectedRevision: 7,
+            requestBody: body
+        )
+
+        try await client.performSharedMutation(recovery)
+
+        XCTAssertEqual(recorder.request?.httpMethod, "PATCH")
+        XCTAssertEqual(recorder.request?.value(forHTTPHeaderField: "X-Mutation-Id"), recovery.mutationID.uuidString.lowercased())
+        XCTAssertEqual(recorder.request?.value(forHTTPHeaderField: "X-Workspace-Id"), recovery.workspaceID.uuidString.lowercased())
+        XCTAssertTrue(recorder.request?.url?.path.hasSuffix("/categories/\(recovery.targetID.uuidString.lowercased())") == true)
+        XCTAssertEqual(recorder.body, body)
+    }
+
     func testStartUploadSendsCountsChecksumAndParsesProvisioningResponse() async throws {
         let response = #"{"workspaceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","uploadId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","expiresAt":1786838400000}"#
         let (client, recorder) = try makeClient(response: response, status: 201)
