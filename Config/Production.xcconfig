@@ -1,0 +1,5 @@
+APP_ENV = production
+API_BASE_URL = https:/$()/ssm.wackwack.net
+INVITE_BASE_URL = https:/$()/ssm.wackwack.net
+FIREBASE_PROJECT_ID = ssm-production
+PRODUCT_BUNDLE_IDENTIFIER = com.quotto.ssm.ios

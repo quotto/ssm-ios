@@ -1,0 +1,5 @@
+APP_ENV = staging
+API_BASE_URL = https:/$()/ssm-stg.wackwack.net
+INVITE_BASE_URL = https:/$()/ssm-stg.wackwack.net
+FIREBASE_PROJECT_ID = ssm-staging
+PRODUCT_BUNDLE_IDENTIFIER = com.quotto.ssm.ios.staging
