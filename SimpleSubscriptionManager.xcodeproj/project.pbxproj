@@ -1,7 +1,8 @@
 // !$*UTF8*$!
 {
 	archiveVersion = 1;
-	classes = {};
+	classes = {
+	};
 	objectVersion = 60;
 	objects = {
 
@@ -11,10 +12,10 @@
 		A10000000000000000000003 /* SubscriptionAmountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* SubscriptionAmountTests.swift */; };
 		A10000000000000000000004 /* SubscriptionCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* SubscriptionCore.framework */; };
 		A10000000000000000000005 /* SubscriptionCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* SubscriptionCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		A10000000000000000000006 /* SubscriptionCore.framework in Test Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* SubscriptionCore.framework */; };
+		A10000000000000000000006 /* SubscriptionCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* SubscriptionCore.framework */; };
 		A10000000000000000000007 /* LocalStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* LocalStore.swift */; };
 		A10000000000000000000008 /* LocalStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* LocalStoreTests.swift */; };
-		A10000000000000000000009 /* SubscriptionStore.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* SubscriptionStore.xcdatamodeld */; };
+		A10000000000000000000009 /* Resources/SubscriptionStore.xcdatamodeld in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* Resources/SubscriptionStore.xcdatamodeld */; };
 		A10000000000000000000014 /* PresetAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* PresetAPIClient.swift */; };
 		A10000000000000000000015 /* PresetAPIClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* PresetAPIClientTests.swift */; };
 		A10000000000000000000016 /* PresetSynchronizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* PresetSynchronizer.swift */; };
@@ -42,13 +43,41 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		A30000000000000000000001 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = A40000000000000000000001 /* Project object */; proxyType = 1; remoteGlobalIDString = A50000000000000000000001; remoteInfo = SubscriptionCore; };
-		A30000000000000000000002 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = A40000000000000000000001 /* Project object */; proxyType = 1; remoteGlobalIDString = A50000000000000000000001; remoteInfo = SubscriptionCore; };
-		A30000000000000000000003 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = A40000000000000000000001 /* Project object */; proxyType = 1; remoteGlobalIDString = A50000000000000000000002; remoteInfo = SimpleSubscriptionManager; };
+		A30000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A40000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A50000000000000000000001;
+			remoteInfo = SubscriptionCore;
+		};
+		A30000000000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A40000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A50000000000000000000001;
+			remoteInfo = SubscriptionCore;
+		};
+		A30000000000000000000003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A40000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A50000000000000000000002;
+			remoteInfo = SimpleSubscriptionManager;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		A60000000000000000000001 /* Embed Frameworks */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 10; files = (A10000000000000000000005 /* SubscriptionCore.framework in Embed Frameworks */, ); name = "Embed Frameworks"; runOnlyForDeploymentPostprocessing = 0; };
+		A60000000000000000000001 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				A10000000000000000000005 /* SubscriptionCore.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -63,7 +92,7 @@
 		A20000000000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20000000000000000000010 /* LocalStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStore.swift; sourceTree = "<group>"; };
 		A20000000000000000000011 /* LocalStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStoreTests.swift; sourceTree = "<group>"; };
-		A20000000000000000000012 /* SubscriptionStore.xcdatamodeld */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = Resources/SubscriptionStore.xcdatamodeld; sourceTree = "<group>"; };
+		A20000000000000000000012 /* Resources/SubscriptionStore.xcdatamodeld */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = Resources/SubscriptionStore.xcdatamodeld; sourceTree = "<group>"; };
 		A20000000000000000000013 /* PresetAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetAPIClient.swift; sourceTree = "<group>"; };
 		A20000000000000000000014 /* PresetAPIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetAPIClientTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000015 /* PresetSynchronizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetSynchronizer.swift; sourceTree = "<group>"; };
@@ -91,73 +120,527 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		A70000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000004 /* SubscriptionCore.framework in Frameworks */, AF0000000000000000000001 /* FirebaseAuth in Frameworks */, AF0000000000000000000003 /* FirebaseCore in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
-		A70000000000000000000002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000006 /* SubscriptionCore.framework in Test Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
-		A70000000000000000000003 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A70000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000004 /* SubscriptionCore.framework in Frameworks */,
+				AF0000000000000000000001 /* FirebaseAuth in Frameworks */,
+				AF0000000000000000000003 /* FirebaseCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A70000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000006 /* SubscriptionCore.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A70000000000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		A80000000000000000000001 = {isa = PBXGroup; children = (A80000000000000000000009 /* Config */, A80000000000000000000002 /* Sources */, A80000000000000000000003 /* Tests */, A80000000000000000000004 /* Products */, ); sourceTree = "<group>"; };
-		A80000000000000000000002 /* Sources */ = {isa = PBXGroup; children = (A80000000000000000000005 /* App */, A80000000000000000000006 /* SubscriptionCore */, ); path = Sources; sourceTree = "<group>"; };
-		A80000000000000000000003 /* Tests */ = {isa = PBXGroup; children = (A20000000000000000000003 /* SubscriptionAmountTests.swift */, A20000000000000000000011 /* LocalStoreTests.swift */, A20000000000000000000014 /* PresetAPIClientTests.swift */, A20000000000000000000016 /* PresetSynchronizerTests.swift */, A20000000000000000000018 /* SharingSnapshotTests.swift */, A20000000000000000000020 /* SharingAPIClientTests.swift */, A20000000000000000000023 /* SharingUploadPlannerTests.swift */, A20000000000000000000025 /* SharingStartCoordinatorTests.swift */, A20000000000000000000027 /* SharingJoinCoordinatorTests.swift */, A20000000000000000000029 /* SharingMutationCoordinatorTests.swift */, A20000000000000000000031 /* SharingExitCoordinatorTests.swift */, A20000000000000000000033 /* SharingIdentityCoordinatorTests.swift */, ); path = Tests/SubscriptionCoreTests; sourceTree = "<group>"; };
-		A80000000000000000000004 /* Products */ = {isa = PBXGroup; children = (A20000000000000000000005 /* SimpleSubscriptionManager.app */, A20000000000000000000004 /* SubscriptionCore.framework */, A20000000000000000000006 /* SimpleSubscriptionManagerTests.xctest */, ); name = Products; sourceTree = "<group>"; };
-		A80000000000000000000005 /* App */ = {isa = PBXGroup; children = (A20000000000000000000001 /* SimpleSubscriptionManagerApp.swift */, AF0000000000000000000008 /* FirebaseAnonymousAuth.swift */, ); path = App; sourceTree = "<group>"; };
-		A80000000000000000000006 /* SubscriptionCore */ = {isa = PBXGroup; children = (A20000000000000000000002 /* DomainModels.swift */, A20000000000000000000010 /* LocalStore.swift */, A20000000000000000000013 /* PresetAPIClient.swift */, A20000000000000000000015 /* PresetSynchronizer.swift */, A20000000000000000000017 /* SharingSnapshot.swift */, A20000000000000000000019 /* SharingAPIClient.swift */, A20000000000000000000021 /* InvitationLink.swift */, A20000000000000000000022 /* SharingUploadPlanner.swift */, A20000000000000000000024 /* SharingStartCoordinator.swift */, A20000000000000000000026 /* SharingJoinCoordinator.swift */, A20000000000000000000028 /* SharingMutationCoordinator.swift */, A20000000000000000000030 /* SharingExitCoordinator.swift */, A20000000000000000000032 /* SharingIdentityCoordinator.swift */, A20000000000000000000012 /* SubscriptionStore.xcdatamodeld */, ); path = SubscriptionCore; sourceTree = "<group>"; };
-		A80000000000000000000009 /* Config */ = {isa = PBXGroup; children = (A20000000000000000000007 /* Staging.xcconfig */, A20000000000000000000008 /* Production.xcconfig */, A20000000000000000000009 /* Info.plist */, AF0000000000000000000009 /* Staging.entitlements */, AF0000000000000000000010 /* Production.entitlements */, ); path = Config; sourceTree = "<group>"; };
+		A80000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A80000000000000000000009 /* Config */,
+				A80000000000000000000002 /* Sources */,
+				A80000000000000000000003 /* Tests/SubscriptionCoreTests */,
+				A80000000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A80000000000000000000002 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				A80000000000000000000005 /* App */,
+				A80000000000000000000006 /* SubscriptionCore */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		A80000000000000000000003 /* Tests/SubscriptionCoreTests */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000003 /* SubscriptionAmountTests.swift */,
+				A20000000000000000000011 /* LocalStoreTests.swift */,
+				A20000000000000000000014 /* PresetAPIClientTests.swift */,
+				A20000000000000000000016 /* PresetSynchronizerTests.swift */,
+				A20000000000000000000018 /* SharingSnapshotTests.swift */,
+				A20000000000000000000020 /* SharingAPIClientTests.swift */,
+				A20000000000000000000023 /* SharingUploadPlannerTests.swift */,
+				A20000000000000000000025 /* SharingStartCoordinatorTests.swift */,
+				A20000000000000000000027 /* SharingJoinCoordinatorTests.swift */,
+				A20000000000000000000029 /* SharingMutationCoordinatorTests.swift */,
+				A20000000000000000000031 /* SharingExitCoordinatorTests.swift */,
+				A20000000000000000000033 /* SharingIdentityCoordinatorTests.swift */,
+			);
+			path = Tests/SubscriptionCoreTests;
+			sourceTree = "<group>";
+		};
+		A80000000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000005 /* SimpleSubscriptionManager.app */,
+				A20000000000000000000004 /* SubscriptionCore.framework */,
+				A20000000000000000000006 /* SimpleSubscriptionManagerTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A80000000000000000000005 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000001 /* SimpleSubscriptionManagerApp.swift */,
+				AF0000000000000000000008 /* FirebaseAnonymousAuth.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		A80000000000000000000006 /* SubscriptionCore */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000002 /* DomainModels.swift */,
+				A20000000000000000000010 /* LocalStore.swift */,
+				A20000000000000000000013 /* PresetAPIClient.swift */,
+				A20000000000000000000015 /* PresetSynchronizer.swift */,
+				A20000000000000000000017 /* SharingSnapshot.swift */,
+				A20000000000000000000019 /* SharingAPIClient.swift */,
+				A20000000000000000000021 /* InvitationLink.swift */,
+				A20000000000000000000022 /* SharingUploadPlanner.swift */,
+				A20000000000000000000024 /* SharingStartCoordinator.swift */,
+				A20000000000000000000026 /* SharingJoinCoordinator.swift */,
+				A20000000000000000000028 /* SharingMutationCoordinator.swift */,
+				A20000000000000000000030 /* SharingExitCoordinator.swift */,
+				A20000000000000000000032 /* SharingIdentityCoordinator.swift */,
+				A20000000000000000000012 /* Resources/SubscriptionStore.xcdatamodeld */,
+			);
+			path = SubscriptionCore;
+			sourceTree = "<group>";
+		};
+		A80000000000000000000009 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000007 /* Staging.xcconfig */,
+				A20000000000000000000008 /* Production.xcconfig */,
+				A20000000000000000000009 /* Info.plist */,
+				AF0000000000000000000009 /* Staging.entitlements */,
+				AF0000000000000000000010 /* Production.entitlements */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A50000000000000000000001 /* SubscriptionCore */ = {isa = PBXNativeTarget; buildConfigurationList = A90000000000000000000003 /* Build configuration list for PBXNativeTarget "SubscriptionCore" */; buildPhases = (A70000000000000000000003 /* Frameworks */, A10000000000000000000010 /* Sources */, A10000000000000000000013 /* Resources */, ); buildRules = (); dependencies = (); name = SubscriptionCore; productName = SubscriptionCore; productReference = A20000000000000000000004 /* SubscriptionCore.framework */; productType = "com.apple.product-type.framework"; };
-		A50000000000000000000002 /* SimpleSubscriptionManager */ = {isa = PBXNativeTarget; buildConfigurationList = A90000000000000000000004 /* Build configuration list for PBXNativeTarget "SimpleSubscriptionManager" */; buildPhases = (A70000000000000000000001 /* Frameworks */, A10000000000000000000011 /* Sources */, A60000000000000000000001 /* Embed Frameworks */, AF0000000000000000000005 /* Copy Firebase configuration */, ); buildRules = (); dependencies = (AB0000000000000000000001 /* PBXTargetDependency */, ); name = SimpleSubscriptionManager; packageProductDependencies = (AF0000000000000000000002 /* FirebaseAuth */, AF0000000000000000000004 /* FirebaseCore */, ); productName = SimpleSubscriptionManager; productReference = A20000000000000000000005 /* SimpleSubscriptionManager.app */; productType = "com.apple.product-type.application"; };
-		A50000000000000000000003 /* SimpleSubscriptionManagerTests */ = {isa = PBXNativeTarget; buildConfigurationList = A90000000000000000000005 /* Build configuration list for PBXNativeTarget "SimpleSubscriptionManagerTests" */; buildPhases = (A70000000000000000000002 /* Frameworks */, A10000000000000000000012 /* Sources */, ); buildRules = (); dependencies = (AB0000000000000000000002 /* PBXTargetDependency */, AB0000000000000000000003 /* PBXTargetDependency */, ); name = SimpleSubscriptionManagerTests; productName = SimpleSubscriptionManagerTests; productReference = A20000000000000000000006 /* SimpleSubscriptionManagerTests.xctest */; productType = "com.apple.product-type.bundle.unit-test"; };
+		A50000000000000000000001 /* SubscriptionCore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A90000000000000000000003 /* Build configuration list for PBXNativeTarget "SubscriptionCore" */;
+			buildPhases = (
+				A70000000000000000000003 /* Frameworks */,
+				A10000000000000000000010 /* Sources */,
+				A10000000000000000000013 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SubscriptionCore;
+			productName = SubscriptionCore;
+			productReference = A20000000000000000000004 /* SubscriptionCore.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		A50000000000000000000002 /* SimpleSubscriptionManager */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A90000000000000000000004 /* Build configuration list for PBXNativeTarget "SimpleSubscriptionManager" */;
+			buildPhases = (
+				A70000000000000000000001 /* Frameworks */,
+				A10000000000000000000011 /* Sources */,
+				A60000000000000000000001 /* Embed Frameworks */,
+				AF0000000000000000000005 /* Copy Firebase configuration */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AB0000000000000000000001 /* PBXTargetDependency */,
+			);
+			name = SimpleSubscriptionManager;
+			packageProductDependencies = (
+				AF0000000000000000000002 /* FirebaseAuth */,
+				AF0000000000000000000004 /* FirebaseCore */,
+			);
+			productName = SimpleSubscriptionManager;
+			productReference = A20000000000000000000005 /* SimpleSubscriptionManager.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A50000000000000000000003 /* SimpleSubscriptionManagerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A90000000000000000000005 /* Build configuration list for PBXNativeTarget "SimpleSubscriptionManagerTests" */;
+			buildPhases = (
+				A70000000000000000000002 /* Frameworks */,
+				A10000000000000000000012 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AB0000000000000000000002 /* PBXTargetDependency */,
+				AB0000000000000000000003 /* PBXTargetDependency */,
+			);
+			name = SimpleSubscriptionManagerTests;
+			productName = SimpleSubscriptionManagerTests;
+			productReference = A20000000000000000000006 /* SimpleSubscriptionManagerTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		A40000000000000000000001 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2640; TargetAttributes = {A50000000000000000000002 = {CreatedOnToolsVersion = 26.0; }; A50000000000000000000003 = {CreatedOnToolsVersion = 26.0; TestTargetID = A50000000000000000000002; }; A50000000000000000000001 = {CreatedOnToolsVersion = 26.0; }; }; }; buildConfigurationList = A90000000000000000000001 /* Build configuration list for PBXProject "SimpleSubscriptionManager" */; compatibilityVersion = "Xcode 15.0"; developmentRegion = ja; hasScannedForEncodings = 0; knownRegions = (ja, en, Base, ); mainGroup = A80000000000000000000001; packageReferences = (AF0000000000000000000006 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */, ); productRefGroup = A80000000000000000000004 /* Products */; projectDirPath = ""; projectRoot = ""; targets = (A50000000000000000000001 /* SubscriptionCore */, A50000000000000000000002 /* SimpleSubscriptionManager */, A50000000000000000000003 /* SimpleSubscriptionManagerTests */, ); };
+		A40000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2640;
+				TargetAttributes = {
+					A50000000000000000000001 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					A50000000000000000000002 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					A50000000000000000000003 = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = A50000000000000000000002;
+					};
+				};
+			};
+			buildConfigurationList = A90000000000000000000001 /* Build configuration list for PBXProject "SimpleSubscriptionManager" */;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = ja;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ja,
+				en,
+				Base,
+			);
+			mainGroup = A80000000000000000000001;
+			packageReferences = (
+				AF0000000000000000000006 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+			);
+			productRefGroup = A80000000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A50000000000000000000001 /* SubscriptionCore */,
+				A50000000000000000000002 /* SimpleSubscriptionManager */,
+				A50000000000000000000003 /* SimpleSubscriptionManagerTests */,
+			);
+		};
 /* End PBXProject section */
 
-/* Begin PBXSourcesBuildPhase section */
-		A10000000000000000000010 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000002 /* DomainModels.swift in Sources */, A10000000000000000000007 /* LocalStore.swift in Sources */, A10000000000000000000014 /* PresetAPIClient.swift in Sources */, A10000000000000000000016 /* PresetSynchronizer.swift in Sources */, A10000000000000000000018 /* SharingSnapshot.swift in Sources */, A10000000000000000000020 /* SharingAPIClient.swift in Sources */, A10000000000000000000022 /* InvitationLink.swift in Sources */, A10000000000000000000023 /* SharingUploadPlanner.swift in Sources */, A10000000000000000000025 /* SharingStartCoordinator.swift in Sources */, A10000000000000000000027 /* SharingJoinCoordinator.swift in Sources */, A10000000000000000000029 /* SharingMutationCoordinator.swift in Sources */, A10000000000000000000031 /* SharingExitCoordinator.swift in Sources */, A10000000000000000000033 /* SharingIdentityCoordinator.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
-		A10000000000000000000011 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001 /* SimpleSubscriptionManagerApp.swift in Sources */, AF0000000000000000000007 /* FirebaseAnonymousAuth.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
-		A10000000000000000000012 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000003 /* SubscriptionAmountTests.swift in Sources */, A10000000000000000000008 /* LocalStoreTests.swift in Sources */, A10000000000000000000015 /* PresetAPIClientTests.swift in Sources */, A10000000000000000000017 /* PresetSynchronizerTests.swift in Sources */, A10000000000000000000019 /* SharingSnapshotTests.swift in Sources */, A10000000000000000000021 /* SharingAPIClientTests.swift in Sources */, A10000000000000000000024 /* SharingUploadPlannerTests.swift in Sources */, A10000000000000000000026 /* SharingStartCoordinatorTests.swift in Sources */, A10000000000000000000028 /* SharingJoinCoordinatorTests.swift in Sources */, A10000000000000000000030 /* SharingMutationCoordinatorTests.swift in Sources */, A10000000000000000000032 /* SharingExitCoordinatorTests.swift in Sources */, A10000000000000000000034 /* SharingIdentityCoordinatorTests.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
-		A10000000000000000000013 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000009 /* SubscriptionStore.xcdatamodeld in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
-/* End PBXSourcesBuildPhase section */
+/* Begin PBXResourcesBuildPhase section */
+		A10000000000000000000013 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000009 /* Resources/SubscriptionStore.xcdatamodeld in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		AF0000000000000000000005 /* Copy Firebase configuration */ = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = ("$(SRCROOT)/Config/GoogleService-Info-Staging.plist", "$(SRCROOT)/Config/GoogleService-Info-Production.plist", ); name = "Copy Firebase configuration"; outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GoogleService-Info.plist", ); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "set -eu\ncase \"${APP_ENV:-}\" in\n  staging) source_plist=\"${SRCROOT}/Config/GoogleService-Info-Staging.plist\" ;;\n  production) source_plist=\"${SRCROOT}/Config/GoogleService-Info-Production.plist\" ;;\n  *) echo \"error: Unsupported APP_ENV: ${APP_ENV:-unset}\"; exit 1 ;;\nesac\nif [ ! -f \"$source_plist\" ]; then\n  echo \"warning: Firebase configuration is not installed for ${APP_ENV}; authentication is unavailable.\"\n  exit 0\nfi\n/usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' \"$source_plist\" >/dev/null\n/usr/bin/install -m 0644 \"$source_plist\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist\"\n"; };
+		AF0000000000000000000005 /* Copy Firebase configuration */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Config/GoogleService-Info-Staging.plist",
+				"$(SRCROOT)/Config/GoogleService-Info-Production.plist",
+			);
+			name = "Copy Firebase configuration";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GoogleService-Info.plist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\ncase \"${APP_ENV:-}\" in\n  staging) source_plist=\"${SRCROOT}/Config/GoogleService-Info-Staging.plist\" ;;\n  production) source_plist=\"${SRCROOT}/Config/GoogleService-Info-Production.plist\" ;;\n  *) echo \"error: Unsupported APP_ENV: ${APP_ENV:-unset}\"; exit 1 ;;\nesac\nif [ ! -f \"$source_plist\" ]; then\n  echo \"warning: Firebase configuration is not installed for ${APP_ENV}; authentication is unavailable.\"\n  exit 0\nfi\n/usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' \"$source_plist\" >/dev/null\n/usr/bin/install -m 0644 \"$source_plist\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
+/* Begin PBXSourcesBuildPhase section */
+		A10000000000000000000010 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000002 /* DomainModels.swift in Sources */,
+				A10000000000000000000007 /* LocalStore.swift in Sources */,
+				A10000000000000000000014 /* PresetAPIClient.swift in Sources */,
+				A10000000000000000000016 /* PresetSynchronizer.swift in Sources */,
+				A10000000000000000000018 /* SharingSnapshot.swift in Sources */,
+				A10000000000000000000020 /* SharingAPIClient.swift in Sources */,
+				A10000000000000000000022 /* InvitationLink.swift in Sources */,
+				A10000000000000000000023 /* SharingUploadPlanner.swift in Sources */,
+				A10000000000000000000025 /* SharingStartCoordinator.swift in Sources */,
+				A10000000000000000000027 /* SharingJoinCoordinator.swift in Sources */,
+				A10000000000000000000029 /* SharingMutationCoordinator.swift in Sources */,
+				A10000000000000000000031 /* SharingExitCoordinator.swift in Sources */,
+				A10000000000000000000033 /* SharingIdentityCoordinator.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000001 /* SimpleSubscriptionManagerApp.swift in Sources */,
+				AF0000000000000000000007 /* FirebaseAnonymousAuth.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000012 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000003 /* SubscriptionAmountTests.swift in Sources */,
+				A10000000000000000000008 /* LocalStoreTests.swift in Sources */,
+				A10000000000000000000015 /* PresetAPIClientTests.swift in Sources */,
+				A10000000000000000000017 /* PresetSynchronizerTests.swift in Sources */,
+				A10000000000000000000019 /* SharingSnapshotTests.swift in Sources */,
+				A10000000000000000000021 /* SharingAPIClientTests.swift in Sources */,
+				A10000000000000000000024 /* SharingUploadPlannerTests.swift in Sources */,
+				A10000000000000000000026 /* SharingStartCoordinatorTests.swift in Sources */,
+				A10000000000000000000028 /* SharingJoinCoordinatorTests.swift in Sources */,
+				A10000000000000000000030 /* SharingMutationCoordinatorTests.swift in Sources */,
+				A10000000000000000000032 /* SharingExitCoordinatorTests.swift in Sources */,
+				A10000000000000000000034 /* SharingIdentityCoordinatorTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
 /* Begin PBXTargetDependency section */
-		AB0000000000000000000001 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = A50000000000000000000001 /* SubscriptionCore */; targetProxy = A30000000000000000000001 /* PBXContainerItemProxy */; };
-		AB0000000000000000000002 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = A50000000000000000000001 /* SubscriptionCore */; targetProxy = A30000000000000000000002 /* PBXContainerItemProxy */; };
-		AB0000000000000000000003 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = A50000000000000000000002 /* SimpleSubscriptionManager */; targetProxy = A30000000000000000000003 /* PBXContainerItemProxy */; };
+		AB0000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A50000000000000000000001 /* SubscriptionCore */;
+			targetProxy = A30000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		AB0000000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A50000000000000000000001 /* SubscriptionCore */;
+			targetProxy = A30000000000000000000002 /* PBXContainerItemProxy */;
+		};
+		AB0000000000000000000003 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A50000000000000000000002 /* SimpleSubscriptionManager */;
+			targetProxy = A30000000000000000000003 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		AC0000000000000000000001 /* Debug project */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 18.0; ONLY_ACTIVE_ARCH = YES; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Debug; };
-		AC0000000000000000000002 /* Release project */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 18.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Release; };
-		AC0000000000000000000003 /* Debug core */ = {isa = XCBuildConfiguration; buildSettings = {DEFINES_MODULE = YES; DYLIB_COMPATIBILITY_VERSION = 1; DYLIB_CURRENT_VERSION = 1; DYLIB_INSTALL_NAME_BASE = "@rpath"; ENABLE_TESTABILITY = YES; GENERATE_INFOPLIST_FILE = YES; INSTALL_PATH = "@rpath"; IPHONEOS_DEPLOYMENT_TARGET = 18.0; PRODUCT_BUNDLE_IDENTIFIER = com.quotto.ssm.ios.core; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_EMIT_LOC_STRINGS = YES; SWIFT_VERSION = 5.0; }; name = Debug; };
-		AC0000000000000000000004 /* Release core */ = {isa = XCBuildConfiguration; buildSettings = {DEFINES_MODULE = YES; DYLIB_COMPATIBILITY_VERSION = 1; DYLIB_CURRENT_VERSION = 1; DYLIB_INSTALL_NAME_BASE = "@rpath"; GENERATE_INFOPLIST_FILE = YES; INSTALL_PATH = "@rpath"; IPHONEOS_DEPLOYMENT_TARGET = 18.0; PRODUCT_BUNDLE_IDENTIFIER = com.quotto.ssm.ios.core; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_EMIT_LOC_STRINGS = YES; SWIFT_VERSION = 5.0; }; name = Release; };
-		AC0000000000000000000005 /* Debug app */ = {isa = XCBuildConfiguration; baseConfigurationReference = A20000000000000000000007 /* Staging.xcconfig */; buildSettings = {CODE_SIGN_ENTITLEMENTS = Config/Staging.entitlements; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Config/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 18.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_EMIT_LOC_STRINGS = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
-		AC0000000000000000000006 /* Release app */ = {isa = XCBuildConfiguration; baseConfigurationReference = A20000000000000000000008 /* Production.xcconfig */; buildSettings = {CODE_SIGN_ENTITLEMENTS = Config/Production.entitlements; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Config/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 18.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_EMIT_LOC_STRINGS = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
-		AC0000000000000000000007 /* Debug tests */ = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 18.0; PRODUCT_BUNDLE_IDENTIFIER = com.quotto.ssm.ios.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SimpleSubscriptionManager.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SimpleSubscriptionManager"; }; name = Debug; };
-		AC0000000000000000000008 /* Release tests */ = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 18.0; PRODUCT_BUNDLE_IDENTIFIER = com.quotto.ssm.ios.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SimpleSubscriptionManager.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SimpleSubscriptionManager"; }; name = Release; };
+		AC0000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		AC0000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		AC0000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quotto.ssm.ios.core;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		AC0000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quotto.ssm.ios.core;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		AC0000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A20000000000000000000007 /* Staging.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Staging.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = MM4G8YRVBB;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AC0000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A20000000000000000000008 /* Production.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Production.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = MM4G8YRVBB;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		AC0000000000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quotto.ssm.ios.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SimpleSubscriptionManager.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SimpleSubscriptionManager";
+			};
+			name = Debug;
+		};
+		AC0000000000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quotto.ssm.ios.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SimpleSubscriptionManager.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SimpleSubscriptionManager";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A90000000000000000000001 /* Build configuration list for PBXProject "SimpleSubscriptionManager" */ = {isa = XCConfigurationList; buildConfigurations = (AC0000000000000000000001 /* Debug project */, AC0000000000000000000002 /* Release project */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		A90000000000000000000003 /* Build configuration list for PBXNativeTarget "SubscriptionCore" */ = {isa = XCConfigurationList; buildConfigurations = (AC0000000000000000000003 /* Debug core */, AC0000000000000000000004 /* Release core */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		A90000000000000000000004 /* Build configuration list for PBXNativeTarget "SimpleSubscriptionManager" */ = {isa = XCConfigurationList; buildConfigurations = (AC0000000000000000000005 /* Debug app */, AC0000000000000000000006 /* Release app */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		A90000000000000000000005 /* Build configuration list for PBXNativeTarget "SimpleSubscriptionManagerTests" */ = {isa = XCConfigurationList; buildConfigurations = (AC0000000000000000000007 /* Debug tests */, AC0000000000000000000008 /* Release tests */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A90000000000000000000001 /* Build configuration list for PBXProject "SimpleSubscriptionManager" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC0000000000000000000001 /* Debug */,
+				AC0000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A90000000000000000000003 /* Build configuration list for PBXNativeTarget "SubscriptionCore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC0000000000000000000003 /* Debug */,
+				AC0000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A90000000000000000000004 /* Build configuration list for PBXNativeTarget "SimpleSubscriptionManager" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC0000000000000000000005 /* Debug */,
+				AC0000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A90000000000000000000005 /* Build configuration list for PBXNativeTarget "SimpleSubscriptionManagerTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC0000000000000000000007 /* Debug */,
+				AC0000000000000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		AF0000000000000000000006 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git"; requirement = {kind = upToNextMajorVersion; minimumVersion = 13.0.0; }; };
+		AF0000000000000000000006 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.0.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		AF0000000000000000000002 /* FirebaseAuth */ = {isa = XCSwiftPackageProductDependency; package = AF0000000000000000000006 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */; productName = FirebaseAuth; };
-		AF0000000000000000000004 /* FirebaseCore */ = {isa = XCSwiftPackageProductDependency; package = AF0000000000000000000006 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */; productName = FirebaseCore; };
+		AF0000000000000000000002 /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AF0000000000000000000006 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAuth;
+		};
+		AF0000000000000000000004 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AF0000000000000000000006 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
 /* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A40000000000000000000001 /* Project object */;

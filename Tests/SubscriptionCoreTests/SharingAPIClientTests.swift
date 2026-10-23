@@ -179,6 +179,24 @@ final class SharingAPIClientTests: XCTestCase {
         XCTAssertNil(leaveRecorder.body)
     }
 
+    func testDeleteWorkspaceUsesServerExpectedWorkspaceRevisionField() async throws {
+        let workspaceID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+        let mutationID = UUID(uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")!
+        let (client, recorder) = try makeClient(response: #"{"deleted":true}"#)
+
+        try await client.deleteWorkspace(expectedRevision: 7, workspaceID: workspaceID, mutationID: mutationID)
+
+        XCTAssertEqual(recorder.request?.httpMethod, "DELETE")
+        XCTAssertEqual(recorder.request?.url?.path, "/v1/sharing/workspace")
+        XCTAssertEqual(recorder.request?.value(forHTTPHeaderField: "X-Mutation-Id"), mutationID.uuidString.lowercased())
+        XCTAssertEqual(recorder.request?.value(forHTTPHeaderField: "X-Workspace-Id"), workspaceID.uuidString.lowercased())
+        let body = try XCTUnwrap(recorder.body)
+        XCTAssertEqual(
+            try JSONSerialization.jsonObject(with: body) as? [String: Int],
+            ["expectedWorkspaceRevision": 7]
+        )
+    }
+
     func testRecoveredMemberDeletionHasNoBodyButReusesMutationID() async throws {
         let workspaceID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
         let targetID = UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!

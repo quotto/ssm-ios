@@ -333,7 +333,7 @@ public final class SharingAPIClient: SharingUploadAPI, SharingJoinAPI, SharingIn
 
     public func deleteWorkspace(expectedRevision: Int64, workspaceID: UUID, mutationID: UUID) async throws {
         let data = try await sendRequest(
-            path: "/v1/sharing/workspace", method: "DELETE", body: try Self.expectedRevisionBody(expectedRevision),
+            path: "/v1/sharing/workspace", method: "DELETE", body: try Self.expectedWorkspaceRevisionBody(expectedRevision),
             mutationID: mutationID, workspaceHint: workspaceID
         )
         do { try JSONDecoder().decode(DeleteWorkspaceResponseDTO.self, from: data).validate() }
@@ -363,6 +363,11 @@ public final class SharingAPIClient: SharingUploadAPI, SharingJoinAPI, SharingIn
     private static func expectedRevisionBody(_ revision: Int64) throws -> Data {
         guard (1...9_007_199_254_740_991).contains(revision) else { throw SharingAPIError.invalidResponse }
         return try JSONSerialization.data(withJSONObject: ["expectedRevision": revision], options: [.sortedKeys])
+    }
+
+    private static func expectedWorkspaceRevisionBody(_ revision: Int64) throws -> Data {
+        guard (1...9_007_199_254_740_991).contains(revision) else { throw SharingAPIError.invalidResponse }
+        return try JSONSerialization.data(withJSONObject: ["expectedWorkspaceRevision": revision], options: [.sortedKeys])
     }
 
     private static func decodeItemMutation(_ data: Data) throws -> SharingItemMutationResult {

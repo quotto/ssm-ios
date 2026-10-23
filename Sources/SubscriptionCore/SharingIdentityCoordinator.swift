@@ -16,7 +16,7 @@ public protocol SharingIdentityAPI: Sendable {
 
 extension SharingAPIClient: SharingIdentityAPI {}
 
-public final class SharingIdentityCoordinator {
+public final class SharingIdentityCoordinator: Sendable {
     private let store: LocalStore
     private let api: any SharingIdentityAPI
 

@@ -337,9 +337,63 @@ private final class AppModel: ObservableObject {
 }
 
 private enum SSMStyle {
-    static let primary = Color(red: 0, green: 122 / 255, blue: 90 / 255)
-    static let ink = Color(red: 21 / 255, green: 35 / 255, blue: 31 / 255)
-    static let background = Color(uiColor: .systemGroupedBackground)
+    static let primary = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 131 / 255, green: 221 / 255, blue: 224 / 255, alpha: 1) : UIColor(red: 0, green: 122 / 255, blue: 90 / 255, alpha: 1)
+    })
+    static let onPrimary = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 0, green: 55 / 255, blue: 59 / 255, alpha: 1) : .white
+    })
+    static let primaryContainer = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 29 / 255, green: 85 / 255, blue: 89 / 255, alpha: 1) : UIColor(red: 217 / 255, green: 245 / 255, blue: 234 / 255, alpha: 1)
+    })
+    static let onPrimaryContainer = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 164 / 255, green: 241 / 255, blue: 243 / 255, alpha: 1) : UIColor(red: 0, green: 56 / 255, blue: 42 / 255, alpha: 1)
+    })
+    static let warning = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 255 / 255, green: 180 / 255, blue: 171 / 255, alpha: 1) : UIColor(red: 179 / 255, green: 38 / 255, blue: 30 / 255, alpha: 1)
+    })
+    static let ink = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 230 / 255, green: 240 / 255, blue: 236 / 255, alpha: 1) : UIColor(red: 21 / 255, green: 35 / 255, blue: 31 / 255, alpha: 1)
+    })
+    static let background = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 17 / 255, green: 25 / 255, blue: 24 / 255, alpha: 1) : UIColor(red: 247 / 255, green: 249 / 255, blue: 248 / 255, alpha: 1)
+    })
+    static let surface = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 28 / 255, green: 37 / 255, blue: 35 / 255, alpha: 1) : .white
+    })
+    static let surfaceContainerLow = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 25 / 255, green: 28 / 255, blue: 28 / 255, alpha: 1) : UIColor(red: 243 / 255, green: 245 / 255, blue: 244 / 255, alpha: 1)
+    })
+    static let selectedTab = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 32 / 255, green: 66 / 255, blue: 65 / 255, alpha: 1) : UIColor(red: 207 / 255, green: 235 / 255, blue: 237 / 255, alpha: 1)
+    })
+
+    static func subscriptionCardBackgroundHex(categoryColor: String?) -> String? {
+        guard let categoryColor else { return nil }
+        let backgrounds: [String: String] = [
+            "#EF5350": "#FFCDD2", "#EC407A": "#F8BBD0", "#AB47BC": "#E1BEE7",
+            "#5C6BC0": "#C5CAE9", "#42A5F5": "#BBDEFB", "#26C6DA": "#B2EBF2",
+            "#26A69A": "#B2DFDB", "#66BB6A": "#C8E6C9", "#9CCC65": "#DDEFCB",
+            "#FFCA28": "#FFF9C4", "#FFA726": "#FFE0B2", "#8D6E63": "#D7CCC8",
+            "#7E57C2": "#D1C4E9", "#29B6F6": "#B3E5FC", "#43A047": "#A5D6A7",
+            "#78909C": "#CFD8DC"
+        ]
+        return backgrounds[categoryColor.uppercased()]
+    }
+
+    static func categoryContentColor(hex: String) -> Color {
+        let digits = hex.dropFirst()
+        guard let value = UInt64(digits, radix: 16) else { return .black }
+        let channels = [Double((value >> 16) & 0xFF), Double((value >> 8) & 0xFF), Double(value & 0xFF)]
+            .map { channel -> Double in
+                let normalized = channel / 255
+                return normalized <= 0.04045 ? normalized / 12.92 : pow((normalized + 0.055) / 1.055, 2.4)
+            }
+        let luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+        let blackContrast = (luminance + 0.05) / 0.05
+        let whiteContrast = 1.05 / (luminance + 0.05)
+        return blackContrast >= whiteContrast ? .black : .white
+    }
 }
 
 private enum AppTab: Hashable {
@@ -351,23 +405,33 @@ private struct RootTabView: View {
     @State private var selectedTab: AppTab = .list
 
     var body: some View {
-        TabView(selection: $selectedTab) {
+        ZStack {
             SubscriptionListView()
-                .tabItem { Label("一覧", systemImage: "list.bullet") }
-                .tag(AppTab.list)
+                .opacity(selectedTab == .list ? 1 : 0)
+                .allowsHitTesting(selectedTab == .list)
+                .accessibilityHidden(selectedTab != .list)
             SummaryView()
-                .tabItem { Label("サマリー", systemImage: "chart.pie") }
-                .tag(AppTab.summary)
+                .opacity(selectedTab == .summary ? 1 : 0)
+                .allowsHitTesting(selectedTab == .summary)
+                .accessibilityHidden(selectedTab != .summary)
             CategoryListView()
-                .tabItem { Label("カテゴリ", systemImage: "square.grid.2x2") }
-                .tag(AppTab.categories)
+                .opacity(selectedTab == .categories ? 1 : 0)
+                .allowsHitTesting(selectedTab == .categories)
+                .accessibilityHidden(selectedTab != .categories)
             SharingView()
-                .tabItem { Label("共有", systemImage: "person.2") }
-                .tag(AppTab.sharing)
+                .opacity(selectedTab == .sharing ? 1 : 0)
+                .allowsHitTesting(selectedTab == .sharing)
+                .accessibilityHidden(selectedTab != .sharing)
             SettingsView()
-                .tabItem { Label("設定", systemImage: "gearshape") }
-                .tag(AppTab.settings)
+                .opacity(selectedTab == .settings ? 1 : 0)
+                .allowsHitTesting(selectedTab == .settings)
+                .accessibilityHidden(selectedTab != .settings)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            bottomNavigation
+        }
+        .background(SSMStyle.background.ignoresSafeArea())
         .alert("共有データを復元しますか？", isPresented: Binding(
             get: { model.pendingSharingRestoreWorkspaceID != nil },
             set: { if !$0 { model.dismissSharingRestore() } }
@@ -391,18 +455,47 @@ private struct RootTabView: View {
                     .environmentObject(model)
             }
         }
-        .onOpenURL { model.receiveInvitationURL($0) }
-        .sheet(isPresented: Binding(
-            get: { model.pendingInvitationPreview != nil },
-            set: { if !$0 { model.dismissInvitation() } }
-        )) {
-            InvitationAcceptanceSheet(preview: model.pendingInvitationPreview!, hasLocalChanges: model.invitationHasLocalChanges) {
-                Task { await model.acceptInvitation() }
-            } onCancel: {
-                model.dismissInvitation()
-            }
-            .environmentObject(model)
+    }
+
+    private var bottomNavigation: some View {
+        HStack(spacing: 2) {
+            tabButton(.list, title: "一覧", symbol: "list.bullet")
+            tabButton(.summary, title: "サマリー", symbol: "chart.pie.fill")
+            tabButton(.categories, title: "カテゴリ", symbol: "square.grid.2x2.fill")
+            tabButton(.sharing, title: "共有", symbol: "person.2.fill")
+            tabButton(.settings, title: "設定", symbol: "gearshape.fill")
         }
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .background(SSMStyle.surface.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 0.5) }
+    }
+
+    private func tabButton(_ tab: AppTab, title: String, symbol: String) -> some View {
+        let selected = selectedTab == tab
+        return Button {
+            selectedTab = tab
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 22, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 34)
+                    .background(selected ? SSMStyle.selectedTab : .clear, in: Capsule())
+                Text(title)
+                    .font(.footnote.weight(selected ? .semibold : .regular))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(selected ? SSMStyle.ink : Color(uiColor: .secondaryLabel))
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .frame(minHeight: 44)
     }
 }
 
@@ -419,68 +512,32 @@ private struct SubscriptionListView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if model.subscriptions.isEmpty {
-                    ContentUnavailableView {
-                        Label("登録はありません", systemImage: "rectangle.stack")
-                    } description: {
-                        Text("サブスクリプションを追加すると、ここに一覧が表示されます。")
-                    } actions: {
-                        Button("サブスクリプションを追加") { showingNewSubscription = true }
-                            .buttonStyle(.borderedProminent)
-                    }
-                } else if visibleSubscriptions.isEmpty {
-                    ContentUnavailableView("該当する登録はありません", systemImage: "magnifyingglass", description: Text("検索語や絞り込み条件を変更してください。"))
-                } else {
-                    List {
-                        ForEach(visibleSubscriptions) { subscription in
-                            Button {
-                                subscriptionToEdit = subscription
-                            } label: {
-                                SubscriptionRow(subscription: subscription)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityHint("登録内容を編集します")
-                                .swipeActions(edge: .trailing) {
-                                    Button("削除", systemImage: "trash", role: .destructive) {
-                                        subscriptionToDelete = subscription
-                                    }
-                                }
-                        }
-                    }
-                    .listStyle(.insetGrouped)
-                }
+            VStack(alignment: .leading, spacing: 16) {
+                listHeader
+                searchField
+                filterControls
+                listContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .navigationTitle("一覧")
-            .searchable(text: $searchText, prompt: "サービス名")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Toggle("無効も表示", isOn: $showInactive)
-                        Divider()
-                        Button("カテゴリ絞り込みを解除") {
-                            filterByCategory = false
-                            selectedCategoryIDs = []
-                            includeUncategorized = false
-                        }
-                        Toggle("カテゴリなし", isOn: categoryToggle(for: nil))
-                        ForEach(model.categories) { category in
-                            Toggle(category.name, isOn: categoryToggle(for: category.id))
-                        }
-                    } label: {
-                        Label("絞り込み", systemImage: "line.3.horizontal.decrease.circle")
-                    }
-                    .accessibilityLabel("一覧を絞り込む")
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+            .background(SSMStyle.background)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
+            .overlay(alignment: .bottomTrailing) {
+                Button { showingNewSubscription = true } label: {
+                    Image(systemName: "plus")
+                        .font(.title2.weight(.medium))
+                        .foregroundStyle(SSMStyle.onPrimaryContainer)
+                        .frame(width: 60, height: 60)
+                        .background(SSMStyle.primaryContainer, in: Circle())
+                        .shadow(color: .black.opacity(0.16), radius: 6, y: 3)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showingNewSubscription = true
-                    } label: {
-                        Label("追加", systemImage: "plus")
-                    }
-                    .accessibilityHint("サブスクリプションを登録します")
-                    .disabled(model.subscriptions.count >= 1_000)
-                }
+                .accessibilityLabel("サブスクリプションを追加")
+                .disabled(model.subscriptions.count >= 1_000)
+                .padding(.trailing, 20)
+                .padding(.bottom, 90)
             }
             .sheet(isPresented: $showingNewSubscription) { NewSubscriptionSheet() }
             .sheet(item: $subscriptionToEdit) { NewSubscriptionSheet(existing: $0) }
@@ -504,6 +561,129 @@ private struct SubscriptionListView: View {
             }
             .onAppear { model.reload() }
         }
+    }
+
+    private var listHeader: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("一覧").font(.largeTitle.bold()).foregroundStyle(SSMStyle.ink)
+                Text("有効なサブスクリプション \(model.subscriptions.filter { $0.status == .active }.count)件")
+                    .font(.subheadline).foregroundStyle(SSMStyle.primary)
+            }
+            Spacer()
+            Button { model.reload() } label: {
+                Image(systemName: "arrow.clockwise").font(.title3.weight(.semibold))
+                    .foregroundStyle(Color(uiColor: .secondaryLabel)).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("一覧を更新")
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Color(uiColor: .secondaryLabel))
+            TextField("サービス名を検索", text: $searchText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityLabel("サービス名を検索")
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .accessibilityLabel("検索を消去")
+            }
+        }
+        .font(.body)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 56)
+        .background(SSMStyle.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(uiColor: .systemGray4), lineWidth: 1))
+    }
+
+    private var filterControls: some View {
+        HStack(spacing: 10) {
+            filterChip(showInactive ? "有効のみ" : "無効も表示", selected: showInactive) { showInactive.toggle() }
+            Menu {
+                Toggle("カテゴリなし", isOn: categoryToggle(for: nil))
+                ForEach(model.categories) { category in Toggle(category.name, isOn: categoryToggle(for: category.id)) }
+                if filterByCategory {
+                    Divider()
+                    Button("カテゴリ絞り込みを解除") {
+                        filterByCategory = false
+                        selectedCategoryIDs = []
+                        includeUncategorized = false
+                    }
+                }
+            } label: {
+                Label(selectedCategoryLabel, systemImage: "chevron.down")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(filterByCategory ? SSMStyle.primary : Color(uiColor: .secondaryLabel))
+                    .padding(.horizontal, 14).frame(minHeight: 40)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: .systemGray3), lineWidth: 1.2))
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder
+    private var listContent: some View {
+        List {
+            if model.subscriptions.isEmpty {
+                emptyState
+                    .frame(maxWidth: .infinity, minHeight: 150)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            } else if visibleSubscriptions.isEmpty {
+                ContentUnavailableView("該当する登録はありません", systemImage: "magnifyingglass", description: Text("検索語や絞り込み条件を変更してください。"))
+                    .frame(maxWidth: .infinity, minHeight: 220)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            } else {
+                ForEach(visibleSubscriptions) { subscription in
+                    SubscriptionSwipeRow(
+                        onSelect: { subscriptionToEdit = subscription },
+                        onDelete: { subscriptionToDelete = subscription }
+                    ) {
+                        SubscriptionRow(subscription: subscription)
+                    }
+                    .accessibilityAction(named: Text("削除")) { subscriptionToDelete = subscription }
+                    .contextMenu {
+                        Button("編集", systemImage: "pencil") { subscriptionToEdit = subscription }
+                        Button("削除", systemImage: "trash", role: .destructive) { subscriptionToDelete = subscription }
+                    }
+                    .accessibilityHint("登録内容を編集します。長押しすると削除できます")
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 9, trailing: 0))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(SSMStyle.background)
+        .contentMargins(.bottom, 88, for: .scrollContent)
+    }
+
+    private var emptyState: some View {
+        Text("サブスクリプションはありません")
+            .font(.title3.weight(.bold))
+            .foregroundStyle(SSMStyle.ink)
+            .multilineTextAlignment(.center)
+    }
+
+    private var selectedCategoryLabel: String {
+        guard filterByCategory else { return "カテゴリ" }
+        let names = model.categories.filter { selectedCategoryIDs.contains($0.id) }.map(\.name)
+        if includeUncategorized { return names.isEmpty ? "カテゴリなし" : "カテゴリ \(names.count + 1)" }
+        return names.isEmpty ? "カテゴリを選択" : (names.count == 1 ? names[0] : "カテゴリ \(names.count)")
+    }
+
+    private func filterChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.subheadline.weight(.semibold))
+                .foregroundStyle(selected ? SSMStyle.primary : Color(uiColor: .secondaryLabel))
+                .padding(.horizontal, 14).frame(minHeight: 40)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: .systemGray3), lineWidth: 1.2))
+        }.buttonStyle(.plain)
     }
 
     private var errorPresented: Binding<Bool> {
@@ -556,32 +736,36 @@ private struct SubscriptionRow: View {
     let subscription: Subscription
 
     var body: some View {
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(Color(hex: categoryColor))
-                .frame(width: 5)
+        HStack(spacing: 14) {
+            Text(String(subscription.name.prefix(1)))
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(SSMStyle.categoryContentColor(hex: categoryColor))
+                .frame(width: 50, height: 50)
+                .background(Color(hex: categoryColor), in: Circle())
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(subscription.name)
                     .font(.headline)
-                    .foregroundStyle(SSMStyle.ink)
+                    .foregroundStyle(cardContentColor)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
-                    Text(subscription.cycle == .monthly ? "月額" : "年額")
                     if let categoryName { Text(categoryName) }
-                    if subscription.status == .inactive {
-                        Text("無効")
-                            .fontWeight(.semibold)
-                    }
+                    if subscription.status == .inactive { Text("無効") }
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.subheadline)
+                .foregroundStyle(cardContentColor.opacity(0.66))
             }
-            Spacer(minLength: 8)
-            Text(displayAmount)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text("\(displayAmount)/\(subscription.cycle == .monthly ? "月" : "年")")
                 .font(.headline.monospacedDigit())
-                .foregroundStyle(SSMStyle.ink)
+                .foregroundStyle(cardContentColor)
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 5)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBackgroundColor, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .combine)
     }
 
@@ -592,6 +776,13 @@ private struct SubscriptionRow: View {
 
     private var categoryName: String? { category?.name }
     private var categoryColor: String { category?.color ?? "#78909C" }
+    private var cardBackgroundColor: Color {
+        SSMStyle.subscriptionCardBackgroundHex(categoryColor: category?.color).map(Color.init(hex:)) ?? SSMStyle.surfaceContainerLow
+    }
+    private var cardContentColor: Color {
+        SSMStyle.subscriptionCardBackgroundHex(categoryColor: category?.color)
+            .map { SSMStyle.categoryContentColor(hex: $0) } ?? SSMStyle.ink
+    }
 
     private var displayAmount: String {
         do {
@@ -647,25 +838,74 @@ private struct NewSubscriptionSheet: View {
                         Text("日本円（JPY）").tag(Currency.jpy)
                         Text("米ドル（USD）").tag(Currency.usd)
                     }
-                    Picker("支払周期", selection: $cycle) {
+                    Picker("請求サイクル", selection: $cycle) {
                         Text("月額").tag(BillingCycle.monthly)
                         Text("年額").tag(BillingCycle.annual)
                     }
                     HStack {
-                        Text(currency == .jpy ? "金額（円）" : "金額（USD）")
+                        Text(currency == .jpy ? "課金額（円）" : "課金額（USD）")
                         Spacer()
                         TextField(currency == .jpy ? "0" : "0.00", text: $amount)
                             .multilineTextAlignment(.trailing)
                             .keyboardType(currency == .jpy ? .numberPad : .decimalPad)
                     }
-                    Picker("カテゴリ", selection: $categoryID) {
-                        Text("カテゴリなし").tag(UUID?.none)
+                    Menu {
+                        Button {
+                            showingNewCategory = true
+                        } label: {
+                            Label("新規作成", systemImage: "plus")
+                        }
+                        Divider()
+                        Button {
+                            categoryID = nil
+                        } label: {
+                            HStack {
+                                Text("カテゴリなし")
+                                if categoryID == nil { Image(systemName: "checkmark") }
+                            }
+                        }
                         ForEach(model.categories) { category in
-                            Text(category.name).tag(Optional(category.id))
+                            Button {
+                                categoryID = category.id
+                            } label: {
+                                HStack {
+                                    Label(category.name, systemImage: "circle.fill")
+                                        .tint(Color(hex: category.color))
+                                    if categoryID == category.id { Image(systemName: "checkmark") }
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text("カテゴリ")
+                                .foregroundStyle(SSMStyle.ink)
+                            Spacer()
+                            if let selectedCategory = model.categories.first(where: { $0.id == categoryID }) {
+                                Circle()
+                                    .fill(Color(hex: selectedCategory.color))
+                                    .frame(width: 16, height: 16)
+                                    .accessibilityHidden(true)
+                                Text(selectedCategory.name)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("カテゴリなし")
+                                    .foregroundStyle(.secondary)
+                            }
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    Toggle(isOn: $isActive) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("ステータス")
+                                .foregroundStyle(SSMStyle.ink)
+                            Text(isActive ? "現在有効" : "現在無効")
+                                .font(.subheadline)
+                                .foregroundStyle(isActive ? SSMStyle.primary : Color(uiColor: .secondaryLabel))
                         }
                     }
-                    Button("新しいカテゴリを作成") { showingNewCategory = true }
-                    Toggle("有効", isOn: $isActive)
                 }
                 if let errorMessage {
                     Text(errorMessage)
@@ -683,7 +923,8 @@ private struct NewSubscriptionSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
         .sheet(isPresented: $showingNewCategory) {
             NewCategorySheet { category in categoryID = category.id }
         }
@@ -786,7 +1027,7 @@ private struct PresetPickerSheet: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityHint(preset.requiresBillingCycleChoice ? "支払周期を選択します" : "プリセットの内容を登録フォームへ反映します")
+                                .accessibilityHint(preset.requiresBillingCycleChoice ? "請求サイクルを選択します" : "プリセットの内容を登録フォームへ反映します")
                             }
                         }
                     }
@@ -800,7 +1041,7 @@ private struct PresetPickerSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() } }
             }
             .confirmationDialog(
-                "支払周期を選択",
+                "請求サイクルを選択",
                 isPresented: Binding(get: { pendingCycleChoice != nil }, set: { if !$0 { pendingCycleChoice = nil } }),
                 titleVisibility: .visible
             ) {
@@ -852,82 +1093,196 @@ private struct PresetPickerSheet: View {
     }
 }
 
+private struct SubscriptionSwipeRow<Content: View>: View {
+    private let actionWidth: CGFloat = 116
+    private let onSelect: () -> Void
+    private let onDelete: () -> Void
+    private let content: Content
+
+    @State private var rowWidth: CGFloat = 0
+    @State private var revealedOffset: CGFloat = 0
+    @GestureState private var dragTranslation: CGFloat = 0
+
+    init(
+        onSelect: @escaping () -> Void,
+        onDelete: @escaping () -> Void,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.onSelect = onSelect
+        self.onDelete = onDelete
+        self.content = content()
+    }
+
+    private var currentOffset: CGFloat {
+        min(max(0, revealedOffset + dragTranslation), max(actionWidth, rowWidth - 24))
+    }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            HStack(spacing: 0) {
+                if currentOffset > 12 {
+                    Button {
+                        revealedOffset = 0
+                        onDelete()
+                    } label: {
+                        Label("削除", systemImage: "trash")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(SSMStyle.warning)
+                            .frame(width: actionWidth)
+                            .frame(maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(SSMStyle.surface)
+
+            content
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onSelect)
+            .accessibilityAddTraits(.isButton)
+            .offset(x: currentOffset)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            GeometryReader { geometry in
+                Color.clear
+                    .onAppear { rowWidth = geometry.size.width }
+                    .onChange(of: geometry.size.width) { _, width in rowWidth = width }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12)
+                .updating($dragTranslation) { value, state, _ in
+                    let horizontal = value.translation.width
+                    guard horizontal > 0, horizontal > abs(value.translation.height) * 1.2 else { return }
+                    state = horizontal
+                }
+                .onEnded { value in
+                    let horizontal = value.translation.width
+                    guard horizontal > 0, horizontal > abs(value.translation.height) * 1.2 else {
+                        if horizontal < -24 { revealedOffset = 0 }
+                        return
+                    }
+
+                    if horizontal >= max(180, rowWidth * 0.55) {
+                        revealedOffset = 0
+                        onDelete()
+                    } else if revealedOffset + horizontal >= actionWidth * 0.65 {
+                        revealedOffset = actionWidth
+                    } else {
+                        revealedOffset = 0
+                    }
+                }
+        )
+        .animation(.easeOut(duration: 0.18), value: revealedOffset)
+    }
+}
+
 private struct SummaryView: View {
     @EnvironmentObject private var model: AppModel
     @State private var period: SummaryPeriod = .monthly
+    @State private var showingNewSubscription = false
+    @State private var path: [SummaryCategory] = []
+    @State private var isOtherSelected = false
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
-                if let snapshot {
-                    List {
-                        Section {
-                            Picker("集計期間", selection: $period) {
-                                ForEach(SummaryPeriod.allCases, id: \.self) { value in
-                                    Text(value.title).tag(value)
-                                }
+                if model.subscriptions.isEmpty {
+                    Text("サブスクリプションはありません")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(SSMStyle.ink)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(SSMStyle.background)
+                } else if let snapshot {
+                    ScrollView {
+                        VStack(spacing: 18) {
+                            HStack {
+                                Text("サマリー").font(.largeTitle.bold()).foregroundStyle(SSMStyle.ink)
+                                Spacer()
                             }
-                            .pickerStyle(.segmented)
-                            .accessibilityLabel("集計期間")
-
-                            LabeledContent("有効なサブスクリプション", value: "\(model.subscriptions.filter { $0.status == .active }.count)件")
-                            LabeledContent("\(period.title)の合計", value: displayAmount(snapshot))
-                            if snapshot.exceedsDisplayLimit {
-                                Text("合計が表示上限を超えています")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            if !snapshot.chartCategories.isEmpty {
-                                Chart(snapshot.chartCategories) { row in
-                                    SectorMark(
-                                        angle: .value("金額", NSDecimalNumber(decimal: row.amountYen).doubleValue),
-                                        innerRadius: .ratio(0.48),
-                                        angularInset: 2
-                                    )
-                                    .foregroundStyle(by: .value("カテゴリ", row.name))
-                                    .accessibilityLabel(row.name)
-                                    .accessibilityValue("\(row.amountYen.formatted(.number.grouping(.automatic)))円")
-                                }
-                                .chartForegroundStyleScale(
-                                    domain: snapshot.chartCategories.map(\.name),
-                                    range: snapshot.chartCategories.map(chartColor)
-                                )
-                                .frame(height: 230)
-                                .accessibilityLabel("カテゴリ別の費用")
-                            } else {
-                                ContentUnavailableView("集計対象はありません", systemImage: "chart.pie")
-                                    .frame(maxWidth: .infinity, minHeight: 180)
-                            }
-                        }
-
-                        if !snapshot.categories.isEmpty {
-                            Section("カテゴリ別") {
-                                ForEach(snapshot.categories) { row in
-                                    NavigationLink(value: row) {
-                                        HStack(spacing: 10) {
-                                            Circle()
-                                                .fill(categoryColor(row))
-                                                .frame(width: 14, height: 14)
-                                                .accessibilityHidden(true)
-                                            Text(row.name)
-                                            Spacer()
-                                            Text("\(row.amountYen.formatted(.number.grouping(.automatic)))円")
-                                                .font(.subheadline.monospacedDigit())
-                                        }
+                            SummaryDonutChart(
+                                segments: rootChartSegments(snapshot),
+                                selectedSegmentID: isOtherSelected ? "other" : nil,
+                                centerTitle: isOtherSelected ? "その他" : nil,
+                                centerAmount: formattedAmount(isOtherSelected ? otherTotal(snapshot) : snapshot.totalYen, period: period),
+                                centerAccessibilityLabel: "\(period.title)合計、\(formattedAmount(isOtherSelected ? otherTotal(snapshot) : snapshot.totalYen, period: period))",
+                                centerActionHint: "タップで月/年を切り替え",
+                                onCenterTap: togglePeriod,
+                                onSegmentTap: { segment in
+                                    if segment.id == "other" {
+                                        isOtherSelected.toggle()
+                                    } else if let category = snapshot.categories.first(where: { $0.id == segment.id }) {
+                                        isOtherSelected = false
+                                        path.append(category)
                                     }
                                 }
+                            )
+                            Text("タップで月/年を切り替え")
+                                .font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
+                            if snapshot.exceedsDisplayLimit {
+                                Text("合計が表示上限を超えています")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                            VStack(spacing: 8) {
+                                ForEach(snapshot.categories) { row in
+                                    NavigationLink(value: row) {
+                                        HStack(spacing: 12) {
+                                            Circle().fill(categoryColor(row)).frame(width: 14, height: 14).accessibilityHidden(true)
+                                            Text(row.name).font(.body).foregroundStyle(SSMStyle.ink)
+                                            Spacer(minLength: 8)
+                                            Text("\(row.amountYen.formatted(.number.grouping(.automatic)))円/\(period == .monthly ? "月" : "年")")
+                                                .font(.headline.monospacedDigit()).foregroundStyle(SSMStyle.ink)
+                                        }
+                                        .padding(.horizontal, 16).padding(.vertical, 17)
+                                        .background(isOtherSelected && otherCategoryIDs(snapshot).contains(row.id) ? SSMStyle.selectedTab : SSMStyle.surface, in: RoundedRectangle(cornerRadius: 18))
+                                        .overlay {
+                                            if isOtherSelected && otherCategoryIDs(snapshot).contains(row.id) {
+                                                RoundedRectangle(cornerRadius: 18).stroke(SSMStyle.primary, lineWidth: 2)
+                                            }
+                                        }
+                                        .shadow(color: .black.opacity(0.12), radius: 3, y: 2)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
                         }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 8)
+                        .padding(.bottom, 96)
+                    }
+                    .background(SSMStyle.background)
+                    .overlay(alignment: .bottomTrailing) {
+                        Button { showingNewSubscription = true } label: {
+                            Image(systemName: "plus")
+                                .font(.title2.weight(.medium))
+                                .foregroundStyle(SSMStyle.onPrimaryContainer)
+                                .frame(width: 60, height: 60)
+                                .background(SSMStyle.primaryContainer, in: Circle())
+                                .shadow(color: .black.opacity(0.16), radius: 6, y: 3)
+                        }
+                        .accessibilityLabel("サブスクリプションを追加")
+                        .disabled(model.subscriptions.count >= 1_000)
+                        .padding(.trailing, 20)
+                        .padding(.bottom, 90)
                     }
                     .navigationDestination(for: SummaryCategory.self) { row in
-                        SummaryCategoryDetailView(row: row, period: period)
+                        SummaryCategoryDetailView(row: row, period: $period)
                     }
                 } else {
                     ContentUnavailableView("集計を計算できません", systemImage: "exclamationmark.triangle", description: Text("保存データを確認して再試行してください。"))
                 }
             }
-            .navigationTitle("サマリー")
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear { model.reload() }
+            .sheet(isPresented: $showingNewSubscription) { NewSubscriptionSheet() }
         }
     }
 
@@ -940,9 +1295,39 @@ private struct SummaryView: View {
         )
     }
 
-    private func displayAmount(_ snapshot: SummarySnapshot) -> String {
-        let value = snapshot.displayTotalYen.formatted(.number.grouping(.automatic))
-        return snapshot.exceedsDisplayLimit ? "\(value)円以上" : "\(value)円"
+    private func togglePeriod() {
+        period = period == .monthly ? .annual : .monthly
+    }
+
+    private func rootChartSegments(_ snapshot: SummarySnapshot) -> [SummaryDonutSegment] {
+        snapshot.chartCategories.map { row in
+            SummaryDonutSegment(
+                id: row.id,
+                title: row.name,
+                amountYen: row.amountYen,
+                color: chartColor(row),
+                accessibilityLabel: "\(row.name)、\(formattedAmount(row.amountYen, period: period))、カテゴリ詳細を表示"
+            )
+        }
+    }
+
+    private func otherTotal(_ snapshot: SummarySnapshot) -> Decimal {
+        snapshot.chartCategories.first(where: { $0.id == "other" })?.amountYen ?? .zero
+    }
+
+    private func otherCategoryIDs(_ snapshot: SummarySnapshot) -> Set<String> {
+        guard let subscriptionIDs = snapshot.chartCategories.first(where: { $0.id == "other" })?.subscriptionIDs else { return [] }
+        return Set(subscriptionIDs.compactMap { subscriptionID in
+            guard let subscription = model.subscriptions.first(where: { $0.id == subscriptionID }) else { return nil }
+            return subscription.categoryID?.uuidString ?? "uncategorized"
+        })
+    }
+
+    private func formattedAmount(_ amount: Decimal, period: SummaryPeriod) -> String {
+        let cap = Decimal(1_000_000_000_000)
+        let text = min(amount, cap).formatted(.number.grouping(.automatic))
+        let suffix = period == .monthly ? "/月" : "/年"
+        return "\(text)円\(amount > cap ? "以上" : "")\(suffix)"
     }
 
     private func chartColor(_ row: SummaryCategory) -> Color {
@@ -964,38 +1349,363 @@ private struct SummaryView: View {
 
 private struct SummaryCategoryDetailView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     let row: SummaryCategory
-    let period: SummaryPeriod
+    @Binding var period: SummaryPeriod
+    @State private var selectedItemID: String?
+    private let otherID = "other"
 
     var body: some View {
-        List {
-            Section("\(period.title)の合計") {
-                LabeledContent("合計", value: "\(row.amountYen.formatted(.number.grouping(.automatic)))円")
+        ScrollView {
+            VStack(spacing: 18) {
+                HStack(spacing: 8) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("サマリーに戻る")
+                    Text(row.name)
+                        .font(.title2.bold())
+                        .foregroundStyle(SSMStyle.ink)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                SummaryDonutChart(
+                    segments: chartSegments,
+                    selectedSegmentID: chartSelectedItemID,
+                    centerTitle: selectedCenterTitle,
+                    centerAmount: formattedAmount(centerAmount, period: period),
+                    centerAccessibilityLabel: centerAccessibilityLabel,
+                    centerActionHint: "タップで月/年を切り替え",
+                    onCenterTap: togglePeriod,
+                    onSegmentTap: toggleSelection
+                )
+                Text("タップで月/年を切り替え")
+                    .font(.subheadline)
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
+                VStack(spacing: 8) {
+                    ForEach(items) { item in
+                        let selectionKey = selectionKey(for: item)
+                        Button {
+                            selectedItemID = selectedItemID == selectionKey ? nil : selectionKey
+                        } label: {
+                            HStack(spacing: 12) {
+                                Circle()
+                                    .fill(selectedCategoryColor)
+                                    .frame(width: 14, height: 14)
+                                    .accessibilityHidden(true)
+                                Text(item.subscription.name)
+                                    .font(.body)
+                                    .foregroundStyle(SSMStyle.ink)
+                                    .multilineTextAlignment(.leading)
+                                Spacer(minLength: 8)
+                                Text(formattedAmount(item.amountYen, period: period))
+                                    .font(.headline.monospacedDigit())
+                                    .foregroundStyle(SSMStyle.ink)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(selectedItemID == selectionKey ? SSMStyle.selectedTab : SSMStyle.surface, in: RoundedRectangle(cornerRadius: 18))
+                            .overlay {
+                                if selectedItemID == selectionKey {
+                                    RoundedRectangle(cornerRadius: 18).stroke(SSMStyle.primary, lineWidth: 2)
+                                }
+                            }
+                            .shadow(color: .black.opacity(0.12), radius: 3, y: 2)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(item.subscription.name)、\(formattedAmount(item.amountYen, period: period))")
+                        .accessibilityValue(selectedItemID == selectionKey ? "選択中" : "未選択")
+                        .accessibilityHint(selectedItemID == selectionKey ? "タップすると選択を解除します" : "タップすると内訳を選択します")
+                    }
+                }
             }
-            Section("サブスクリプション") {
-                ForEach(items) { item in
-                    LabeledContent(item.name, value: amount(for: item))
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+            .padding(.bottom, 96)
+        }
+        .background(SSMStyle.background)
+        .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: period) { _, _ in
+            if let selectedID = selectedItemID, selectedID != otherID,
+               otherSubscriptionIDs.contains(where: { $0.uuidString == selectedID }) {
+                selectedItemID = otherID
+            } else if selectedItemID == otherID && chartSegments.first(where: { $0.id == otherID }) == nil {
+                selectedItemID = nil
+            }
+        }
+        .onChange(of: items.map(\.id)) { _, itemIDs in
+            if let selectedID = selectedItemID, selectedID != otherID,
+               !itemIDs.contains(where: { $0.uuidString == selectedID }) {
+                selectedItemID = nil
+            }
+        }
+        .onDisappear { selectedItemID = nil }
+    }
+
+    private var items: [SummaryDetailSubscription] {
+        model.subscriptions
+            .filter { row.subscriptionIDs.contains($0.id) && $0.status == .active }
+            .map { subscription in
+                let amount = (try? (period == .monthly
+                    ? subscription.monthlyYen(exchangeRate: model.exchangeRate)
+                    : subscription.annualYen(exchangeRate: model.exchangeRate))) ?? .zero
+                return SummaryDetailSubscription(subscription: subscription, amountYen: amount)
+            }
+            .sorted {
+                if $0.amountYen != $1.amountYen { return $0.amountYen > $1.amountYen }
+                let comparison = $0.subscription.name.localizedCaseInsensitiveCompare($1.subscription.name)
+                if comparison != .orderedSame { return comparison == .orderedAscending }
+                return $0.subscription.id.uuidString < $1.subscription.id.uuidString
+            }
+    }
+
+    private var positiveItems: [SummaryDetailSubscription] { items.filter { $0.amountYen > 0 } }
+
+    private var otherItems: [SummaryDetailSubscription] { Array(positiveItems.dropFirst(7)) }
+
+    private var otherSubscriptionIDs: Set<UUID> { Set(otherItems.map { $0.subscription.id }) }
+
+    private var chartSegments: [SummaryDonutSegment] {
+        let individual = positiveItems.prefix(7).map { item in
+            SummaryDonutSegment(
+                id: item.subscription.id.uuidString,
+                title: item.subscription.name,
+                amountYen: item.amountYen,
+                color: selectedCategoryColor,
+                accessibilityLabel: "\(item.subscription.name)、\(formattedAmount(item.amountYen, period: period))"
+            )
+        }
+        guard !otherItems.isEmpty else { return Array(individual) }
+        let amount = otherItems.reduce(Decimal.zero) { $0 + $1.amountYen }
+        return Array(individual) + [SummaryDonutSegment(
+            id: otherID,
+            title: "その他",
+            amountYen: amount,
+            color: Color(uiColor: .tertiaryLabel),
+            accessibilityLabel: "その他、\(formattedAmount(amount, period: period))"
+        )]
+    }
+
+    private var chartSelectedItemID: String? {
+        guard let selectedItemID else { return nil }
+        if selectedItemID == otherID { return otherID }
+        return chartSegments.contains(where: { $0.id == selectedItemID }) ? selectedItemID : nil
+    }
+
+    private var selectedCenterTitle: String? {
+        if selectedItemID == otherID { return "その他" }
+        guard let selectedItemID else { return nil }
+        return items.first(where: { $0.subscription.id.uuidString == selectedItemID })?.subscription.name
+    }
+
+    private var centerAmount: Decimal {
+        if selectedItemID == otherID {
+            return chartSegments.first(where: { $0.id == otherID })?.amountYen ?? row.amountYen
+        }
+        if let selectedItemID,
+           let item = items.first(where: { $0.subscription.id.uuidString == selectedItemID }) {
+            return item.amountYen
+        }
+        return row.amountYen
+    }
+
+    private var centerAccessibilityLabel: String {
+        "\(selectedCenterTitle ?? row.name)、\(formattedAmount(centerAmount, period: period))"
+    }
+
+    private var selectedCategoryColor: Color {
+        guard let categoryID = row.categoryID,
+              let category = model.categories.first(where: { $0.id == categoryID }) else {
+            return Color(hex: "#78909C")
+        }
+        return Color(hex: category.color)
+    }
+
+    private func selectionKey(for item: SummaryDetailSubscription) -> String {
+        otherSubscriptionIDs.contains(item.subscription.id) ? otherID : item.subscription.id.uuidString
+    }
+
+    private func toggleSelection(_ segment: SummaryDonutSegment) {
+        selectedItemID = selectedItemID == segment.id ? nil : segment.id
+    }
+
+    private func togglePeriod() {
+        period = period == .monthly ? .annual : .monthly
+    }
+
+    private func formattedAmount(_ amount: Decimal, period: SummaryPeriod) -> String {
+        let cap = Decimal(1_000_000_000_000)
+        let text = min(amount, cap).formatted(.number.grouping(.automatic))
+        let suffix = period == .monthly ? "/月" : "/年"
+        return "\(text)円\(amount > cap ? "以上" : "")\(suffix)"
+    }
+}
+
+private struct SummaryDetailSubscription: Identifiable {
+    let subscription: Subscription
+    let amountYen: Decimal
+
+    var id: UUID { subscription.id }
+}
+
+private struct SummaryDonutSegment: Identifiable {
+    let id: String
+    let title: String
+    let amountYen: Decimal
+    let color: Color
+    let accessibilityLabel: String
+}
+
+private struct SummaryDonutRange: Identifiable {
+    let segment: SummaryDonutSegment
+    let startDegrees: Double
+    let endDegrees: Double
+
+    var id: String { segment.id }
+}
+
+private struct DonutSegmentShape: Shape {
+    let startDegrees: Double
+    let endDegrees: Double
+    let innerRadiusFraction: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let radius = min(rect.width, rect.height) / 2
+        let innerRadius = radius * innerRadiusFraction
+        let start = Angle.degrees(startDegrees)
+        let end = Angle.degrees(endDegrees)
+        func point(_ radius: CGFloat, _ angle: Angle) -> CGPoint {
+            CGPoint(
+                x: center.x + cos(angle.radians) * radius,
+                y: center.y + sin(angle.radians) * radius
+            )
+        }
+
+        var path = Path()
+        path.move(to: point(radius, start))
+        path.addArc(center: center, radius: radius, startAngle: start, endAngle: end, clockwise: false)
+        path.addLine(to: point(innerRadius, end))
+        path.addArc(center: center, radius: innerRadius, startAngle: end, endAngle: start, clockwise: true)
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct SummaryDonutChart: View {
+    let segments: [SummaryDonutSegment]
+    let selectedSegmentID: String?
+    let centerTitle: String?
+    let centerAmount: String
+    let centerAccessibilityLabel: String
+    let centerActionHint: String
+    let onCenterTap: () -> Void
+    let onSegmentTap: (SummaryDonutSegment) -> Void
+    private let diameter: CGFloat = 260
+    private let innerRadiusFraction: CGFloat = 0.58
+
+    var body: some View {
+        ZStack {
+            if ranges.isEmpty {
+                Circle()
+                    .stroke(Color(uiColor: .secondaryLabel).opacity(0.22), lineWidth: diameter * (1 - innerRadiusFraction))
+                    .frame(width: diameter, height: diameter)
+            }
+
+            ForEach(ranges) { range in
+                let sweep = range.endDegrees - range.startDegrees
+                let separatorAngle = 2 / (diameter / 2 * (1 + innerRadiusFraction) / 2) * 180 / .pi
+                let inset = sweep > separatorAngle ? separatorAngle / 2 : 0
+                let shape = DonutSegmentShape(
+                    startDegrees: range.startDegrees + inset,
+                    endDegrees: range.endDegrees - inset,
+                    innerRadiusFraction: innerRadiusFraction
+                )
+                let alpha = selectedSegmentID == nil || selectedSegmentID == range.segment.id ? 1.0 : 0.28
+                shape
+                    .fill(range.segment.color.opacity(alpha))
+                    .frame(width: diameter, height: diameter)
+                    .accessibilityHidden(true)
+            }
+
+            if !ranges.isEmpty {
+                Rectangle()
+                    .fill(Color.black.opacity(0.001))
+                    .frame(width: diameter, height: diameter)
+                    .contentShape(Rectangle())
+                    .gesture(SpatialTapGesture().onEnded { value in
+                        guard let segment = tappedSegment(at: value.location) else { return }
+                        onSegmentTap(segment)
+                    }, including: .all)
+                    .accessibilityHidden(true)
+            }
+
+            Button(action: onCenterTap) {
+                VStack(spacing: 3) {
+                    if let centerTitle {
+                        Text(centerTitle)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .minimumScaleFactor(0.75)
+                    }
+                    Text(centerAmount)
+                        .font(.title2.weight(.bold).monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                }
+                .foregroundStyle(SSMStyle.ink)
+                .padding(4)
+                .frame(width: diameter * innerRadiusFraction, height: diameter * innerRadiusFraction)
+                .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(centerAccessibilityLabel)
+            .accessibilityHint(centerActionHint)
+        }
+        .frame(width: diameter, height: diameter)
+        .frame(maxWidth: .infinity)
+        .accessibilityRepresentation {
+            VStack {
+                Button(centerAccessibilityLabel, action: onCenterTap)
+                    .accessibilityHint(centerActionHint)
+                ForEach(ranges) { range in
+                    Button(range.segment.accessibilityLabel) { onSegmentTap(range.segment) }
+                        .accessibilityValue(selectedSegmentID == range.segment.id ? "選択中" : "未選択")
                 }
             }
         }
-        .navigationTitle(row.name)
-        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private var items: [Subscription] {
-        model.subscriptions
-            .filter { row.subscriptionIDs.contains($0.id) && $0.status == .active }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    private func tappedSegment(at location: CGPoint) -> SummaryDonutSegment? {
+        let center = CGPoint(x: diameter / 2, y: diameter / 2)
+        let dx = location.x - center.x
+        let dy = location.y - center.y
+        let radiusFraction = hypot(dx, dy) / (diameter / 2)
+        guard radiusFraction >= innerRadiusFraction, radiusFraction <= 1 else { return nil }
+        let angleFromTop = (atan2(dy, dx) * 180 / .pi + 90 + 360).truncatingRemainder(dividingBy: 360)
+        return ranges.first { range in
+            let start = range.startDegrees + 90
+            let end = range.endDegrees + 90
+            return angleFromTop >= start && angleFromTop < end
+        }?.segment
     }
 
-    private func amount(for item: Subscription) -> String {
-        do {
-            let yen = period == .monthly
-                ? try item.monthlyYen(exchangeRate: model.exchangeRate)
-                : try item.annualYen(exchangeRate: model.exchangeRate)
-            return "\(yen.formatted(.number.grouping(.automatic)))円"
-        } catch {
-            return "—"
+    private var ranges: [SummaryDonutRange] {
+        let positiveSegments = segments.filter { $0.amountYen > 0 }
+        let total = positiveSegments.reduce(Decimal.zero) { $0 + $1.amountYen }
+        guard total > 0 else { return [] }
+        let totalAmount = NSDecimalNumber(decimal: total).doubleValue
+        var startDegrees = -90.0
+        return positiveSegments.map { segment in
+            let sweep = NSDecimalNumber(decimal: segment.amountYen).doubleValue / totalAmount * 360
+            defer { startDegrees += sweep }
+            return SummaryDonutRange(segment: segment, startDegrees: startDegrees, endDegrees: startDegrees + sweep)
         }
     }
 }
@@ -1008,7 +1718,7 @@ private struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("為替設定") {
+                Section {
                     HStack {
                         Text("1 USDあたり")
                         Spacer()
@@ -1020,6 +1730,9 @@ private struct SettingsView: View {
                     }
                     Button("保存") { saveRate() }
                         .disabled(rate == String(model.exchangeRate))
+                } header: {
+                    Text("為替設定")
+                        .foregroundStyle(SSMStyle.primary)
                 }
                 Section {
                     if let termsURL { Link("利用規約", destination: termsURL) }
@@ -1210,9 +1923,8 @@ private struct CategoryColorButton: View {
 
 private struct SharingView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var showingStartConfirmation = false
+    @State private var agreedToSharing = false
     @State private var showingLeaveConfirmation = false
-    @State private var showingDeleteConfirmation = false
     @State private var showingInvitationSheet = false
     @State private var memberToEdit: SharedMember?
     @State private var memberToRemove: SharedMember?
@@ -1221,21 +1933,20 @@ private struct SharingView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            Group {
                 if model.sharingWorkspaceID == nil {
-                    localOnlySection
+                    localOnlyContent
                 } else {
-                    sharedWorkspaceSection
+                    List {
+                        sharedWorkspaceSection
+                    }
+                    .listStyle(.insetGrouped)
+                    .scrollContentBackground(.hidden)
+                    .background(SSMStyle.background)
                 }
             }
             .navigationTitle("共有")
             .onAppear { model.reload() }
-            .sheet(isPresented: $showingStartConfirmation) {
-                SharingStartConfirmationSheet {
-                    showingStartConfirmation = false
-                    Task { await model.startSharing() }
-                }
-            }
             .sheet(isPresented: $showingInvitationSheet) { InvitationIssuanceSheet() }
             .sheet(item: $memberToEdit) { MemberLabelSheet(member: $0) }
             .confirmationDialog("共有を解除しますか？", isPresented: $showingLeaveConfirmation, titleVisibility: .visible) {
@@ -1246,12 +1957,6 @@ private struct SharingView: View {
                 Button("キャンセル", role: .cancel) {}
             } message: {
                 Text("共有データがこの端末から削除され、初期カテゴリに戻ります。サーバーの解除が確認されるまで端末データは保持されます。")
-            }
-            .confirmationDialog("すべての共有を削除しますか？", isPresented: $showingDeleteConfirmation, titleVisibility: .visible) {
-                Button("削除", role: .destructive) { prepareDeletion() }
-                Button("キャンセル", role: .cancel) {}
-            } message: {
-                Text("共有データと招待を削除します。登録サブスクリプション、カテゴリはクラウドから削除され、端末上のローカルデータとして保持されます。")
             }
             .sheet(isPresented: Binding(get: { deletionRevision != nil }, set: { if !$0 { deletionRevision = nil } })) {
                 if let deletionRevision { WorkspaceDeletionSheet(revision: deletionRevision, memberCount: model.sharingMembers.count) }
@@ -1279,25 +1984,83 @@ private struct SharingView: View {
         }
     }
 
-    private var localOnlySection: some View {
-        Section {
-            Label("この端末だけで管理", systemImage: "iphone")
-                .font(.headline)
-                .foregroundStyle(SSMStyle.primary)
-            Text("サブスクリプションとカテゴリはこの端末に保存されています。共有を始めると、登録内容とカテゴリをサーバーへ送信し、参加者全員が変更できるようになります。")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            if !model.sharingRuntimeReady {
-                Text(model.sharingAvailabilityMessage ?? "共有機能を準備しています。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            Button("共有を開始") { showingStartConfirmation = true }
-                .buttonStyle(.borderedProminent)
+    private var localOnlyContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("ほかのユーザーとサブスクリプションとカテゴリを共有できます。")
+                    .font(.body)
+                    .foregroundStyle(SSMStyle.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 20)
+
+                VStack(alignment: .leading, spacing: 36) {
+                    if let termsURL {
+                        Link("利用規約", destination: termsURL)
+                            .font(.body.weight(.semibold))
+                    }
+                    if let privacyURL {
+                        Link("プライバシーポリシー", destination: privacyURL)
+                            .font(.body.weight(.semibold))
+                    }
+                }
                 .tint(SSMStyle.primary)
-                .padding(.top, 4)
-                .disabled(!model.sharingRuntimeReady)
+                .padding(.top, 32)
+
+                Button {
+                    agreedToSharing.toggle()
+                } label: {
+                    HStack(alignment: .center, spacing: 14) {
+                        Image(systemName: agreedToSharing ? "checkmark.square.fill" : "square")
+                            .font(.title2)
+                            .foregroundStyle(agreedToSharing ? SSMStyle.primary : Color(uiColor: .secondaryLabel))
+                        Text("共有データの扱いを理解し、同意します")
+                            .font(.body)
+                            .foregroundStyle(SSMStyle.ink)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("共有データの扱いを理解し、同意します")
+                .accessibilityAddTraits(agreedToSharing ? .isSelected : [])
+                .padding(.top, 38)
+
+                Button {
+                    Task { await model.startSharing() }
+                } label: {
+                    Text("共有を開始")
+                        .foregroundStyle(SSMStyle.onPrimary)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .tint(SSMStyle.primary)
+                .disabled(!agreedToSharing || !model.sharingRuntimeReady)
+                .padding(.top, 30)
+
+                if !model.sharingRuntimeReady, let availability = model.sharingAvailabilityMessage {
+                    Text(availability)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 16)
+                }
+                Spacer(minLength: 24)
+            }
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollContentBackground(.hidden)
+        .background(SSMStyle.background)
+    }
+
+    private var termsURL: URL? {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: "TERMS_URL") as? String else { return nil }
+        return URL(string: value)
+    }
+
+    private var privacyURL: URL? {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: "PRIVACY_URL") as? String else { return nil }
+        return URL(string: value)
     }
 
     private var sharedWorkspaceSection: some View {
@@ -1307,18 +2070,39 @@ private struct SharingView: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(SSMStyle.primary)
                     .accessibilityAddTraits(.isHeader)
-                ForEach(orderedMembers) { member in memberRow(member) }
+                ForEach(orderedMembers) { member in
+                    memberRow(member)
+                        .listRowBackground(SSMStyle.surface)
+                }
             }
             if model.sharingLifecycle == .sharedOwner {
                 Section {
-                    Button("新規招待", systemImage: "person.badge.plus") { showingInvitationSheet = true }
-                    Button("すべての共有を削除", systemImage: "trash", role: .destructive) { showingDeleteConfirmation = true }
+                    Button { showingInvitationSheet = true } label: {
+                        sharingActionLabel("新規招待", symbol: "person.badge.plus", color: SSMStyle.primary)
+                    }
+                    .buttonStyle(.plain)
+                    Button(role: .destructive) { prepareDeletion() } label: {
+                        sharingActionLabel("すべての共有を削除", symbol: "trash", color: SSMStyle.warning)
+                    }
+                    .buttonStyle(.plain)
                 }
             } else {
                 Section {
                     Button("共有を解除", systemImage: "person.crop.circle.badge.xmark", role: .destructive) { showingLeaveConfirmation = true }
                 }
             }
+        }
+    }
+
+    private func sharingActionLabel(_ title: String, symbol: String, color: Color) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.body)
+                .frame(width: 24, height: 24)
+                .foregroundStyle(color)
+            Text(title)
+                .font(.body)
+                .foregroundStyle(color)
         }
     }
 
@@ -1332,33 +2116,44 @@ private struct SharingView: View {
     private func memberRow(_ member: SharedMember) -> some View {
         HStack(spacing: 12) {
             Text(String(member.label.prefix(1)))
-                .font(.headline)
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(.white)
-                .frame(width: 38, height: 38)
+                .frame(width: 48, height: 48)
                 .background(memberColor(for: member), in: Circle())
                 .accessibilityHidden(true)
-            Text(member.label + (member.id == model.selfMembershipID ? "（あなた）" : ""))
-                .font(.body)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(member.label + (member.id == model.selfMembershipID ? "（あなた）" : ""))
+                    .font(.headline)
+                    .foregroundStyle(SSMStyle.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(member.role == .owner ? "オーナー" : "メンバー")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(member.role == .owner ? Color(hex: "#C66B1A") : Color(uiColor: .secondaryLabel))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3)
+                    .background(member.role == .owner ? Color(hex: "#FFF9C4") : Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(member.role == .owner ? Color(hex: "#FFCA28") : Color(uiColor: .systemGray3), lineWidth: 1))
+            }
             Spacer(minLength: 8)
-            Text(member.role == .owner ? "オーナー" : "メンバー")
-                .font(.caption.weight(.medium))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(member.role == .owner ? Color(hex: "#FFF9C4") : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                .overlay(Capsule().strokeBorder(member.role == .owner ? Color(hex: "#FFCA28") : Color.clear, lineWidth: 1))
             if model.sharingLifecycle == .sharedOwner {
-                Menu {
-                    Button("参加者名を編集", systemImage: "pencil") { memberToEdit = member }
-                    if member.role == .member {
-                        Button("参加者を削除", systemImage: "person.crop.circle.badge.minus", role: .destructive) { memberToRemove = member }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title3)
+                Button { memberToEdit = member } label: {
+                    Image(systemName: "pencil")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Color(uiColor: .secondaryLabel))
                         .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
                 }
-                .accessibilityLabel("\(member.label)の操作")
+                .accessibilityLabel("\(member.label)の名前を編集")
+                if member.role == .member {
+                    Button { memberToRemove = member } label: {
+                        Image(systemName: "xmark")
+                            .font(.title3.weight(.medium))
+                            .foregroundStyle(Color(hex: "#B3261E"))
+                            .frame(width: 44, height: 44)
+                            .background(Color(hex: "#FCE2DF"), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .accessibilityLabel("\(member.label)を共有から削除")
+                }
             }
         }
         .accessibilityElement(children: .contain)
@@ -1551,45 +2346,6 @@ private struct WorkspaceDeletionSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } } }
         }
-    }
-}
-
-private struct SharingStartConfirmationSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var agreed = false
-    let onConfirm: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("共有される内容") {
-                    Text("この端末のサブスクリプションとカテゴリをサーバーへ送信します。")
-                    Text("参加者全員が登録内容とカテゴリを追加・変更・削除できます。")
-                }
-                Section("アカウントについて") {
-                    Text("匿名認証を使います。アプリの再インストールなどで匿名UIDを失うと、共有の管理権限を回復できない場合があります。")
-                    if let terms = Bundle.main.object(forInfoDictionaryKey: "TERMS_URL") as? String, let url = URL(string: terms) {
-                        Link("利用規約", destination: url)
-                    }
-                    if let privacy = Bundle.main.object(forInfoDictionaryKey: "PRIVACY_URL") as? String, let url = URL(string: privacy) {
-                        Link("プライバシーポリシー", destination: url)
-                    }
-                }
-                Section {
-                    Toggle("内容を確認し、共有に同意します", isOn: $agreed)
-                    Button("同意して共有を開始", action: onConfirm)
-                        .buttonStyle(.borderedProminent)
-                        .tint(SSMStyle.primary)
-                        .disabled(!agreed)
-                }
-            }
-            .navigationTitle("共有を始める")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
-            }
-        }
-        .presentationDetents([.large])
     }
 }
 

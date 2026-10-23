@@ -64,7 +64,7 @@ public actor PresetSynchronizer {
 
         // The version and complete preset set are committed first. If the separate date write fails,
         // the next launch will simply check the server again.
-        try? store.setLastPresetCheckLocalDate(Self.localDateKey(for: Date(), timeZone: timeZone))
+        try? store.setLastPresetCheckLocalDate(Self.localDateKey(for: now, timeZone: timeZone))
         return result
     }
 

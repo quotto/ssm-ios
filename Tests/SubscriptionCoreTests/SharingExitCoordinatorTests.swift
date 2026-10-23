@@ -43,6 +43,14 @@ final class SharingExitCoordinatorTests: XCTestCase {
         XCTAssertEqual(try store.subscriptions(), originalItems)
         XCTAssertTrue(try store.hasLocalUserChanges())
         XCTAssertNil(try store.pendingSharingExitRecovery())
+
+        let nextUploadPlan = try SharingUploadPlan(categories: store.categories(), subscriptions: store.subscriptions())
+        try store.beginSharingUpload(
+            plan: nextUploadPlan,
+            createMutationID: UUID(uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")!,
+            activateMutationID: UUID(uuidString: "dddddddd-dddd-4ddd-8ddd-dddddddddddd")!
+        )
+        XCTAssertNotNil(try store.sharingUploadRecovery())
     }
 }
 

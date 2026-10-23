@@ -51,7 +51,10 @@ public struct SharingExitRecovery: Equatable, Sendable {
     public let expectedWorkspaceRevision: Int64?
 }
 
-public final class LocalStore {
+// Every managed object access is confined to `context.performAndWait`; the
+// context serializes those closures on its private queue. The remaining stored
+// values are initialized before the store is shared and are not mutated later.
+public final class LocalStore: @unchecked Sendable {
     private let container: NSPersistentContainer
     private let context: NSManagedObjectContext
     private let subscriptionLimit: Int
@@ -119,7 +122,7 @@ public final class LocalStore {
         if let persistentStoreURL { try Self.excludeStoreFilesFromBackup(at: persistentStoreURL, fileManager: fileManager) }
 
         context = container.newBackgroundContext()
-        context.mergePolicy = NSErrorMergePolicy
+        context.mergePolicy = NSMergePolicy(merge: .errorMergePolicyType)
         context.undoManager = nil
         try initializeIfNeeded()
     }
@@ -745,6 +748,7 @@ public final class LocalStore {
             guard let settings = try context.fetch(settingsRequest).first else { throw LocalStoreError.corruptedStore }
             settings.setValue(true, forKey: "has_local_user_changes")
             try saveTransaction()
+            context.reset()
         }
     }
 
