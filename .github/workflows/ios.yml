@@ -140,8 +140,15 @@ jobs:
           service_account: ${{ vars.GOOGLE_CLOUD_SERVICE_ACCOUNT }}
           project_id: ssm-stg
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Install Firebase CLI
-        run: npm install --global firebase-tools
+        run: |
+          npm install --global firebase-tools@15.34.1
+          node --version
+          firebase --version
 
       - name: Distribute staging build to Firebase App Distribution
         env:
