@@ -36,9 +36,12 @@ staging配信jobは同一リポジトリからのPull Requestに限り実行す�
 | Secret | 内容 |
 | --- | --- |
 | `GOOGLE_SERVICE_INFO_PLIST_BASE64` | staging Firebase plistのBase64値。staging Environment内で使うため環境名は付けない。Workflowは`PROJECT_ID=ssm-stg`を検証する |
-| `IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64` | Apple Distribution証明書と秘密鍵を含む`.p12`のBase64値 |
-| `IOS_DISTRIBUTION_CERTIFICATE_PASSWORD` | `.p12`を書き出す際に設定したパスワード |
-| `IOS_AD_HOC_PROVISIONING_PROFILE_BASE64` | Bundle ID `com.simplesubscriptionmanager`、Team `MM4G8YRVBB`、配布対象テスター端末を含むAd HocプロビジョニングプロファイルのBase64値 |
+| `ASC_API_KEY_P8_BASE64` | App Store Connect Team APIキー `.p8` のBase64値。自動署名経路で使用 |
+| `ASC_API_KEY_ID` | App Store Connect API Key ID。自動署名経路で使用 |
+| `ASC_API_ISSUER_ID` | App Store Connect Issuer ID。自動署名経路で使用 |
+| `IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64` | 任意。Apple Distribution証明書と秘密鍵を含む`.p12`のBase64値。手動署名経路で使用 |
+| `IOS_DISTRIBUTION_CERTIFICATE_PASSWORD` | 任意。`.p12`を書き出す際に設定したパスワード。手動署名経路で使用 |
+| `IOS_AD_HOC_PROVISIONING_PROFILE_BASE64` | 任意。Bundle ID `com.simplesubscriptionmanager`、Team `MM4G8YRVBB`、配布対象テスター端末を含むAd HocプロビジョニングプロファイルのBase64値。手動署名経路で使用 |
 
 ### GitHub `staging` EnvironmentのVariables
 
@@ -98,14 +101,17 @@ principalSet://iam.googleapis.com/projects/777850882398/locations/global/workloa
 
 Pool ID、プロジェクト番号、属性名、Repositoryの値が実際のProviderとAttribute mappingに一致することも確認する。サービスアカウントには別途、プロジェクト側でFirebase App Distribution Admin (`roles/firebaseappdistro.admin`) が必要。Workflowはトークン発行を認証step内で先に検証し、権限不足を配信前に報告する。
 
-staging配信は手動署名を使う。Apple Developer Portal上にある既存のApple Distribution証明書を秘密鍵付きで`.p12`へ書き出し、その証明書を含むAd Hocプロビジョニングプロファイルを使う。ワークフローは一時キーチェーンへ証明書を読み込み、プロファイルのBundle ID、Team ID、Ad Hoc属性、テスター端末登録を検証してから署名する。Apple Developer Portalへ新しい証明書やプロファイルを作成させる自動署名は行わない。
+署名資材3点（`.p12`、パスワード、Ad Hocプロファイル）をすべて登録すると、ワークフローは手動署名を使う。1点も登録されていない場合はApp Store Connect APIキーを使ったXcode自動署名へ進む。手動署名資材を一部だけ登録した場合は、設定漏れとして配信を停止する。
 
-`.p12`はmacOSのキーチェーンアクセスで「自分の証明書」からApple Distribution証明書と秘密鍵を選んで書き出す。秘密鍵のない証明書だけでは署名できない。Apple Developer Portalで同じDistribution証明書を選択し、登録済みテスター端末を含むAd Hocプロファイルを作成または更新してダウンロードする。秘密鍵と`.p12`のパスワードは安全に保管し、GitHub EnvironmentのSecretだけへ登録する。テスター端末を追加した場合はプロファイルを更新し、Secretも差し替える。
+既存の証明書を使う場合は、macOSのキーチェーンアクセスで「自分の証明書」からApple Distribution証明書と秘密鍵を選んで`.p12`へ書き出す。秘密鍵のない証明書だけでは署名できない。Apple Developer Portalで同じDistribution証明書を選択し、登録済みテスター端末を含むAd Hocプロファイルを作成または更新してダウンロードする。ワークフローは一時キーチェーンへ証明書を読み込み、プロファイルのBundle ID、Team ID、Ad Hoc属性、テスター端末登録を検証してから署名する。秘密鍵と`.p12`のパスワードは安全に保管し、GitHub EnvironmentのSecretだけへ登録する。テスター端末を追加した場合はプロファイルを更新し、Secretも差し替える。
+
+自動署名経路ではASC APIキーを使ってXcodeにプロビジョニングを許可する。APIキーは認証と署名資材の管理に使うもので、既存証明書の秘密鍵を取得するものではない。Apple Developerアカウントに利用可能な証明書がなく、新しい証明書も作成できない状態では、自動署名は失敗する。その場合は既存のApple Distribution証明書と秘密鍵を`.p12`で渡す手動署名経路を設定する。
 
 Base64値はローカル端末で生成し、GitHub Environment `staging`のSecretsへ登録する。plist、`.p12`、プロファイル、秘密鍵、パスワードをIssue、PR、ログ、リポジトリへ貼り付けない。
 
 ```sh
 base64 -i Config/GoogleService-Info-Staging.plist | tr -d '\n'
+base64 -i "/path/to/AuthKey_<KEY_ID>.p8" | tr -d '\n'
 base64 -i "/path/to/AppleDistribution.p12" | tr -d '\n'
 base64 -i "/path/to/SSM-Staging-AdHoc.mobileprovision" | tr -d '\n'
 ```

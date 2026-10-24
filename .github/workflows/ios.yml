@@ -88,6 +88,9 @@ jobs:
       id-token: write
     env:
       GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+      ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+      ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+      ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
       IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64 }}
       IOS_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
       IOS_AD_HOC_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_AD_HOC_PROVISIONING_PROFILE_BASE64 }}
@@ -99,36 +102,66 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Validate staging distribution configuration
+        id: validate-config
         shell: bash
         run: |
           set -euo pipefail
-          for name in GOOGLE_SERVICE_INFO_PLIST_BASE64 IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64 IOS_DISTRIBUTION_CERTIFICATE_PASSWORD IOS_AD_HOC_PROVISIONING_PROFILE_BASE64 GOOGLE_CLOUD_WORKLOAD_IDENTITY_PROVIDER GOOGLE_CLOUD_SERVICE_ACCOUNT FIREBASE_APP_ID FIREBASE_APP_DISTRIBUTION_GROUPS; do
+          for name in GOOGLE_SERVICE_INFO_PLIST_BASE64 GOOGLE_CLOUD_WORKLOAD_IDENTITY_PROVIDER GOOGLE_CLOUD_SERVICE_ACCOUNT FIREBASE_APP_ID FIREBASE_APP_DISTRIBUTION_GROUPS; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Required GitHub environment secret or variable is missing: ${name}"
               exit 1
             fi
           done
+          manual_asset_count=0
+          for name in IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64 IOS_DISTRIBUTION_CERTIFICATE_PASSWORD IOS_AD_HOC_PROVISIONING_PROFILE_BASE64; do
+            if [[ -n "${!name:-}" ]]; then
+              manual_asset_count=$((manual_asset_count + 1))
+            fi
+          done
+          if [[ "$manual_asset_count" == "3" ]]; then
+            signing_mode=manual
+          elif [[ "$manual_asset_count" == "0" ]]; then
+            signing_mode=automatic
+            for name in ASC_API_KEY_P8_BASE64 ASC_API_KEY_ID ASC_API_ISSUER_ID; do
+              if [[ -z "${!name:-}" ]]; then
+                echo "::error::Set all three manual signing secrets or provide all three ASC API key secrets for automatic signing. Missing: ${name}"
+                exit 1
+              fi
+            done
+          else
+            echo "::error::Manual signing secrets must be configured together: certificate .p12, its password, and Ad Hoc profile."
+            exit 1
+          fi
+          echo "SIGNING_MODE=$signing_mode" >> "$GITHUB_ENV"
+          echo "signing_mode=$signing_mode" >> "$GITHUB_OUTPUT"
 
-      - name: Install staging Firebase configuration and manual signing assets
+      - name: Install staging Firebase configuration
         shell: bash
         run: |
           set -euo pipefail
           plist="${RUNNER_TEMP}/GoogleService-Info-Staging.plist"
-          certificate="${RUNNER_TEMP}/StagingDistribution.p12"
-          profile="${RUNNER_TEMP}/StagingAdHoc.mobileprovision"
-          decoded_profile="${RUNNER_TEMP}/StagingAdHoc.plist"
-          keychain="${RUNNER_TEMP}/staging-signing.keychain-db"
-          keychain_password="$(openssl rand -hex 24)"
           printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | /usr/bin/base64 -D > "$plist"
-          printf '%s' "$IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64" | /usr/bin/base64 -D > "$certificate"
-          printf '%s' "$IOS_AD_HOC_PROVISIONING_PROFILE_BASE64" | /usr/bin/base64 -D > "$profile"
-          chmod 600 "$plist" "$certificate" "$profile"
+          chmod 600 "$plist"
           actual_project=$(/usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' "$plist")
           if [[ "$actual_project" != "ssm-stg" ]]; then
             echo "::error::Staging Firebase plist has an unexpected project ID."
             exit 1
           fi
+          install -m 600 "$plist" Config/GoogleService-Info-Staging.plist
 
+      - name: Install existing staging signing assets
+        if: steps.validate-config.outputs.signing_mode == 'manual'
+        shell: bash
+        run: |
+          set -euo pipefail
+          certificate="${RUNNER_TEMP}/StagingDistribution.p12"
+          profile="${RUNNER_TEMP}/StagingAdHoc.mobileprovision"
+          decoded_profile="${RUNNER_TEMP}/StagingAdHoc.plist"
+          keychain="${RUNNER_TEMP}/staging-signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          printf '%s' "$IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64" | /usr/bin/base64 -D > "$certificate"
+          printf '%s' "$IOS_AD_HOC_PROVISIONING_PROFILE_BASE64" | /usr/bin/base64 -D > "$profile"
+          chmod 600 "$certificate" "$profile"
           security cms -D -i "$profile" > "$decoded_profile"
           profile_uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$decoded_profile")
           profile_team=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$decoded_profile")
@@ -158,9 +191,18 @@ jobs:
           profile_directory="$HOME/Library/MobileDevice/Provisioning Profiles"
           mkdir -p "$profile_directory"
           install -m 600 "$profile" "$profile_directory/${profile_uuid}.mobileprovision"
-          install -m 600 "$plist" Config/GoogleService-Info-Staging.plist
           echo "STAGING_PROFILE_UUID=$profile_uuid" >> "$GITHUB_ENV"
           echo "STAGING_KEYCHAIN_PATH=$keychain" >> "$GITHUB_ENV"
+
+      - name: Install App Store Connect API key for automatic signing
+        if: steps.validate-config.outputs.signing_mode == 'automatic'
+        shell: bash
+        run: |
+          set -euo pipefail
+          key="${RUNNER_TEMP}/AuthKey.p8"
+          printf '%s' "$ASC_API_KEY_P8_BASE64" | /usr/bin/base64 -D > "$key"
+          chmod 600 "$key"
+          echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
 
       - name: Archive signed staging app
         shell: bash
@@ -168,17 +210,21 @@ jobs:
           APPLE_TEAM_ID: MM4G8YRVBB
         run: |
           set -euo pipefail
+          signing_options=()
+          if [[ "$SIGNING_MODE" == "manual" ]]; then
+            signing_options+=(CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=Apple Distribution" "STAGING_PROVISIONING_PROFILE_SPECIFIER=$STAGING_PROFILE_UUID")
+          else
+            signing_options+=(-allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_API_KEY_ID" -authenticationKeyIssuerID "$ASC_API_ISSUER_ID" CODE_SIGN_STYLE=Automatic)
+          fi
           xcodebuild archive \
             -project SimpleSubscriptionManager.xcodeproj \
             -scheme SimpleSubscriptionManager \
             -configuration Debug \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/SimpleSubscriptionManager-Staging.xcarchive" \
+            "${signing_options[@]}" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
-            STAGING_PROVISIONING_PROFILE_SPECIFIER="$STAGING_PROFILE_UUID"
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
 
       - name: Export Ad Hoc IPA
         shell: bash
@@ -187,7 +233,8 @@ jobs:
         run: |
           set -euo pipefail
           export_options="$RUNNER_TEMP/ExportOptions-Staging.plist"
-          cat > "$export_options" <<PLIST
+          if [[ "$SIGNING_MODE" == "manual" ]]; then
+            cat > "$export_options" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
@@ -200,10 +247,26 @@ jobs:
             </dict>
           </dict></plist>
           PLIST
+          else
+            cat > "$export_options" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>ad-hoc</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+          </dict></plist>
+          PLIST
+          fi
+          export_options_args=()
+          if [[ "$SIGNING_MODE" == "automatic" ]]; then
+            export_options_args+=(-allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_API_KEY_ID" -authenticationKeyIssuerID "$ASC_API_ISSUER_ID")
+          fi
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/SimpleSubscriptionManager-Staging.xcarchive" \
             -exportOptionsPlist "$export_options" \
-            -exportPath "$RUNNER_TEMP/staging-ipa"
+            -exportPath "$RUNNER_TEMP/staging-ipa" \
+            "${export_options_args[@]}"
           ipa=$(find "$RUNNER_TEMP/staging-ipa" -maxdepth 1 -type f -name '*.ipa' -print -quit)
           if [[ -z "$ipa" ]]; then
             echo "::error::Xcode did not export a staging IPA."
@@ -252,6 +315,7 @@ jobs:
             security delete-keychain "$RUNNER_TEMP/staging-signing.keychain-db" || true
           fi
           rm -f "$RUNNER_TEMP/GoogleService-Info-Staging.plist" \
+            "$RUNNER_TEMP/AuthKey.p8" \
             "$RUNNER_TEMP/StagingDistribution.p12" \
             "$RUNNER_TEMP/StagingAdHoc.mobileprovision" \
             "$RUNNER_TEMP/StagingAdHoc.plist" \
