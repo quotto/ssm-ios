@@ -51,7 +51,7 @@ staging配信jobは同一リポジトリからのPull Requestに限り実行す�
 ### Google Cloud Workload Identity Federationの設定
 
 1. Google Cloud Consoleでプロジェクト`ssm-stg`を選ぶ。IAMと管理 → Workload Identity Federationを開き、Workload Identity Poolを作成する。例としてPool IDは`github-actions`、表示名は`GitHub Actions`とする。
-2. 作成したPoolにProviderを追加する。Provider typeは`OpenID Connect (OIDC)`、Provider nameは`GitHub Actions staging`、Provider IDは`ssm-ios-staging`、Issuer URLは`https://token.actions.githubusercontent.com/`、Audienceは`Default audience`を選ぶ。Provider IDは作成後に変更できない。
+2. 作成したPoolにProviderを追加する。Provider typeは`OpenID Connect (OIDC)`、Provider nameは`GitHub Actions staging`、Provider IDは`ssm-ios-staging`、Issuer URLは`https://token.actions.githubusercontent.com`（末尾の`/`なし）、Audienceは`Default audience`を選ぶ。Provider IDは作成後に変更できない。
 3. `Configure provider attributes`の`Attribute mapping`に次の5行を登録する。左欄がGoogle attribute、右欄がOIDC attribute。
 
    | Google attribute | OIDC attribute |
@@ -86,6 +86,8 @@ staging配信jobは同一リポジトリからのPull Requestに限り実行す�
    ```
 
    この完全なProvider名をGitHub Environment `staging`のVariable `GOOGLE_CLOUD_WORKLOAD_IDENTITY_PROVIDER`へ、サービスアカウントのメールアドレスを`GOOGLE_CLOUD_SERVICE_ACCOUNT`へ登録する。Firebase App DistributionのアプリIDは同Environmentの`FIREBASE_APP_ID`へ登録する。
+
+認証で`invalid_grant: Error connecting to the given credential's issuer`が出た場合は、GitHub EnvironmentのProvider名ではなく、Google Cloud側ProviderのIssuer URLを確認する。Issuer URLを`https://token.actions.githubusercontent.com`にし、`https://token.actions.githubusercontent.com/.well-known/openid-configuration`と、そのJSONにある`jwks_uri`の両方をブラウザーから開けることを確認する。
 
 Apple APIキーはTeam API Keyを使い、自動署名に必要なDeveloper Portal操作を許可する。WIFのIssuer、claim、attribute conditionの意味は[Google Cloudの設定ガイド](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)と[GitHub OIDC claim一覧](https://docs.github.com/en/actions/reference/security/oidc)を参照する。
 
