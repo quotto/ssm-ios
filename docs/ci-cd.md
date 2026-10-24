@@ -110,7 +110,7 @@ Xcode CloudのWorkflow定義はApp Store Connect/Xcodeで管理する。リポ�
 4. Shared Scheme `SimpleSubscriptionManager`を選択する。
 5. Xcode 26.2以降を使い、`main`への変更を開始条件とするWorkflowを作る。TestはSchemeのDebug構成（staging）、ArchiveはRelease構成（production）を使う。
 6. WorkflowのTestFlight post-actionで内部テスターグループを選択し、ビルドを配信する。
-7. Workflow Environmentに以下の環境変数を登録する。Firebaseの`GoogleService-Info.plist`はFirebase SDKの接続設定であり、秘密情報ではないため、`Secret`にはしない。
+7. Workflow Environmentに以下の環境変数を登録する。Firebaseの`GoogleService-Info.plist`はFirebase SDKの接続設定であり、秘密情報ではないため、`Secret`にはしない。本プロジェクトでは`Secret`を有効にすると保存時に`invalid value`となり、無効にすると同じ値を保存できた。
 
 | 環境変数 | 内容 |
 | --- | --- |
