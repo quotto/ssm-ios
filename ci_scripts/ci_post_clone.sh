@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 
+script_directory=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+repository_root=$(CDPATH= cd -- "${script_directory}/.." && pwd)
+
 install_firebase_plist() {
   variable_name=$1
   expected_project=$2
@@ -25,9 +28,9 @@ install_firebase_plist() {
 install_firebase_plist \
   STAGING_GOOGLE_SERVICE_INFO_PLIST_BASE64 \
   ssm-stg \
-  Config/GoogleService-Info-Staging.plist
+  "${repository_root}/Config/GoogleService-Info-Staging.plist"
 
 install_firebase_plist \
   PRODUCTION_GOOGLE_SERVICE_INFO_PLIST_BASE64 \
   ssm-prod-97cb2 \
-  Config/GoogleService-Info-Production.plist
+  "${repository_root}/Config/GoogleService-Info-Production.plist"
