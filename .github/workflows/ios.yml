@@ -88,9 +88,9 @@ jobs:
       id-token: write
     env:
       GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
-      ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
-      ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
-      ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+      IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64 }}
+      IOS_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
+      IOS_AD_HOC_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_AD_HOC_PROVISIONING_PROFILE_BASE64 }}
       GOOGLE_CLOUD_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GOOGLE_CLOUD_WORKLOAD_IDENTITY_PROVIDER }}
       GOOGLE_CLOUD_SERVICE_ACCOUNT: ${{ vars.GOOGLE_CLOUD_SERVICE_ACCOUNT }}
       FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
@@ -102,29 +102,65 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in GOOGLE_SERVICE_INFO_PLIST_BASE64 ASC_API_KEY_P8_BASE64 ASC_API_KEY_ID ASC_API_ISSUER_ID GOOGLE_CLOUD_WORKLOAD_IDENTITY_PROVIDER GOOGLE_CLOUD_SERVICE_ACCOUNT FIREBASE_APP_ID FIREBASE_APP_DISTRIBUTION_GROUPS; do
+          for name in GOOGLE_SERVICE_INFO_PLIST_BASE64 IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64 IOS_DISTRIBUTION_CERTIFICATE_PASSWORD IOS_AD_HOC_PROVISIONING_PROFILE_BASE64 GOOGLE_CLOUD_WORKLOAD_IDENTITY_PROVIDER GOOGLE_CLOUD_SERVICE_ACCOUNT FIREBASE_APP_ID FIREBASE_APP_DISTRIBUTION_GROUPS; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Required GitHub environment secret or variable is missing: ${name}"
               exit 1
             fi
           done
 
-      - name: Install staging Firebase configuration and App Store Connect key
+      - name: Install staging Firebase configuration and manual signing assets
         shell: bash
         run: |
           set -euo pipefail
           plist="${RUNNER_TEMP}/GoogleService-Info-Staging.plist"
-          key="${RUNNER_TEMP}/AuthKey.p8"
+          certificate="${RUNNER_TEMP}/StagingDistribution.p12"
+          profile="${RUNNER_TEMP}/StagingAdHoc.mobileprovision"
+          decoded_profile="${RUNNER_TEMP}/StagingAdHoc.plist"
+          keychain="${RUNNER_TEMP}/staging-signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
           printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | /usr/bin/base64 -D > "$plist"
-          printf '%s' "$ASC_API_KEY_P8_BASE64" | /usr/bin/base64 -D > "$key"
-          chmod 600 "$plist" "$key"
+          printf '%s' "$IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64" | /usr/bin/base64 -D > "$certificate"
+          printf '%s' "$IOS_AD_HOC_PROVISIONING_PROFILE_BASE64" | /usr/bin/base64 -D > "$profile"
+          chmod 600 "$plist" "$certificate" "$profile"
           actual_project=$(/usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' "$plist")
           if [[ "$actual_project" != "ssm-stg" ]]; then
             echo "::error::Staging Firebase plist has an unexpected project ID."
             exit 1
           fi
+
+          security cms -D -i "$profile" > "$decoded_profile"
+          profile_uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$decoded_profile")
+          profile_team=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$decoded_profile")
+          profile_app_id=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$decoded_profile")
+          profile_get_task_allow=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:get-task-allow' "$decoded_profile")
+          if [[ "$profile_team" != "MM4G8YRVBB" || "$profile_app_id" != "MM4G8YRVBB.com.simplesubscriptionmanager" || "$profile_get_task_allow" != "false" ]]; then
+            echo "::error::The provisioning profile must be an Ad Hoc profile for com.simplesubscriptionmanager and team MM4G8YRVBB."
+            exit 1
+          fi
+          /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' "$decoded_profile" >/dev/null || {
+            echo "::error::The provisioning profile must include registered tester devices."
+            exit 1
+          }
+
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$certificate" -k "$keychain" -P "$IOS_DISTRIBUTION_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+          original_keychains=$(security list-keychains -d user | sed 's/"//g')
+          security list-keychains -d user -s "$keychain" $original_keychains
+          if ! security find-identity -v -p codesigning "$keychain" | grep -F "Apple Distribution" | grep -Fq "MM4G8YRVBB"; then
+            echo "::error::The imported .p12 does not contain an Apple Distribution identity for team MM4G8YRVBB."
+            exit 1
+          fi
+
+          profile_directory="$HOME/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$profile_directory"
+          install -m 600 "$profile" "$profile_directory/${profile_uuid}.mobileprovision"
           install -m 600 "$plist" Config/GoogleService-Info-Staging.plist
-          echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
+          echo "STAGING_PROFILE_UUID=$profile_uuid" >> "$GITHUB_ENV"
+          echo "STAGING_KEYCHAIN_PATH=$keychain" >> "$GITHUB_ENV"
 
       - name: Archive signed staging app
         shell: bash
@@ -138,13 +174,11 @@ jobs:
             -configuration Debug \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/SimpleSubscriptionManager-Staging.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_API_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_API_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            CODE_SIGN_STYLE=Automatic
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            STAGING_PROVISIONING_PROFILE_SPECIFIER="$STAGING_PROFILE_UUID"
 
       - name: Export Ad Hoc IPA
         shell: bash
@@ -158,18 +192,18 @@ jobs:
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
             <key>method</key><string>ad-hoc</string>
-            <key>signingStyle</key><string>automatic</string>
+            <key>signingStyle</key><string>manual</string>
             <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict>
+              <key>com.simplesubscriptionmanager</key><string>${STAGING_PROFILE_UUID}</string>
+            </dict>
           </dict></plist>
           PLIST
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/SimpleSubscriptionManager-Staging.xcarchive" \
             -exportOptionsPlist "$export_options" \
-            -exportPath "$RUNNER_TEMP/staging-ipa" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_API_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_API_ISSUER_ID"
+            -exportPath "$RUNNER_TEMP/staging-ipa"
           ipa=$(find "$RUNNER_TEMP/staging-ipa" -maxdepth 1 -type f -name '*.ipa' -print -quit)
           if [[ -z "$ipa" ]]; then
             echo "::error::Xcode did not export a staging IPA."
@@ -207,4 +241,18 @@ jobs:
       - name: Remove temporary credentials
         if: always()
         run: |
-          rm -f "$RUNNER_TEMP/GoogleService-Info-Staging.plist" "$RUNNER_TEMP/AuthKey.p8" Config/GoogleService-Info-Staging.plist
+          profile_uuid="${STAGING_PROFILE_UUID:-}"
+          if [[ -z "$profile_uuid" && -f "$RUNNER_TEMP/StagingAdHoc.plist" ]]; then
+            profile_uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/StagingAdHoc.plist" 2>/dev/null || true)
+          fi
+          if [[ -n "$profile_uuid" ]]; then
+            rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/${profile_uuid}.mobileprovision"
+          fi
+          if [[ -f "$RUNNER_TEMP/staging-signing.keychain-db" ]]; then
+            security delete-keychain "$RUNNER_TEMP/staging-signing.keychain-db" || true
+          fi
+          rm -f "$RUNNER_TEMP/GoogleService-Info-Staging.plist" \
+            "$RUNNER_TEMP/StagingDistribution.p12" \
+            "$RUNNER_TEMP/StagingAdHoc.mobileprovision" \
+            "$RUNNER_TEMP/StagingAdHoc.plist" \
+            Config/GoogleService-Info-Staging.plist

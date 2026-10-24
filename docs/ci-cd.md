@@ -36,9 +36,9 @@ staging配信jobは同一リポジトリからのPull Requestに限り実行す�
 | Secret | 内容 |
 | --- | --- |
 | `GOOGLE_SERVICE_INFO_PLIST_BASE64` | staging Firebase plistのBase64値。staging Environment内で使うため環境名は付けない。Workflowは`PROJECT_ID=ssm-stg`を検証する |
-| `ASC_API_KEY_P8_BASE64` | App Store Connect Team APIキー `.p8` のBase64値。Xcode自動署名・Developer Portalへの接続に使用 |
-| `ASC_API_KEY_ID` | App Store Connect API Key ID |
-| `ASC_API_ISSUER_ID` | App Store Connect Issuer ID |
+| `IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64` | Apple Distribution証明書と秘密鍵を含む`.p12`のBase64値 |
+| `IOS_DISTRIBUTION_CERTIFICATE_PASSWORD` | `.p12`を書き出す際に設定したパスワード |
+| `IOS_AD_HOC_PROVISIONING_PROFILE_BASE64` | Bundle ID `com.simplesubscriptionmanager`、Team `MM4G8YRVBB`、配布対象テスター端末を含むAd HocプロビジョニングプロファイルのBase64値 |
 
 ### GitHub `staging` EnvironmentのVariables
 
@@ -98,14 +98,19 @@ principalSet://iam.googleapis.com/projects/777850882398/locations/global/workloa
 
 Pool ID、プロジェクト番号、属性名、Repositoryの値が実際のProviderとAttribute mappingに一致することも確認する。サービスアカウントには別途、プロジェクト側でFirebase App Distribution Admin (`roles/firebaseappdistro.admin`) が必要。Workflowはトークン発行を認証step内で先に検証し、権限不足を配信前に報告する。
 
-Apple APIキーはTeam API Keyを使い、自動署名に必要なDeveloper Portal操作を許可する。WIFのIssuer、claim、attribute conditionの意味は[Google Cloudの設定ガイド](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)と[GitHub OIDC claim一覧](https://docs.github.com/en/actions/reference/security/oidc)を参照する。
+staging配信は手動署名を使う。Apple Developer Portal上にある既存のApple Distribution証明書を秘密鍵付きで`.p12`へ書き出し、その証明書を含むAd Hocプロビジョニングプロファイルを使う。ワークフローは一時キーチェーンへ証明書を読み込み、プロファイルのBundle ID、Team ID、Ad Hoc属性、テスター端末登録を検証してから署名する。Apple Developer Portalへ新しい証明書やプロファイルを作成させる自動署名は行わない。
 
-Base64値はローカル端末で生成し、GitHub EnvironmentのSecretへ登録する。plistと秘密鍵をIssue、PR、ログ、リポジトリへ貼り付けない。
+`.p12`はmacOSのキーチェーンアクセスで「自分の証明書」からApple Distribution証明書と秘密鍵を選んで書き出す。秘密鍵のない証明書だけでは署名できない。Apple Developer Portalで同じDistribution証明書を選択し、登録済みテスター端末を含むAd Hocプロファイルを作成または更新してダウンロードする。秘密鍵と`.p12`のパスワードは安全に保管し、GitHub EnvironmentのSecretだけへ登録する。テスター端末を追加した場合はプロファイルを更新し、Secretも差し替える。
+
+Base64値はローカル端末で生成し、GitHub Environment `staging`のSecretsへ登録する。plist、`.p12`、プロファイル、秘密鍵、パスワードをIssue、PR、ログ、リポジトリへ貼り付けない。
 
 ```sh
 base64 -i Config/GoogleService-Info-Staging.plist | tr -d '\n'
-base64 -i "/path/to/AuthKey_<KEY_ID>.p8" | tr -d '\n'
+base64 -i "/path/to/AppleDistribution.p12" | tr -d '\n'
+base64 -i "/path/to/SSM-Staging-AdHoc.mobileprovision" | tr -d '\n'
 ```
+
+WIFのIssuer、claim、attribute conditionの意味は[Google Cloudの設定ガイド](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)と[GitHub OIDC claim一覧](https://docs.github.com/en/actions/reference/security/oidc)を参照する。
 
 Firebase App DistributionのiOSリリースは150日間保持される。テスター端末はApple Developer Portalへ登録し、Ad Hoc provisioning profileへ含める。Firebase App Distributionは端末UDIDの登録通知とCSV出力を提供するが、プロファイル更新と再配信の自動化は別途構成が必要。
 
