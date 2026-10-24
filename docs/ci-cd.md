@@ -23,10 +23,11 @@ xcodebuild test \
   -scheme SimpleSubscriptionManager \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
   -resultBundlePath "$RUNNER_TEMP/ssm-ios-tests.xcresult" \
+  -enableCodeCoverage YES \
   CODE_SIGNING_ALLOWED=NO
 ```
 
-Simulatorテストjobはコード署名を無効にするため、Apple DeveloperやGoogle Cloudの認証情報は不要。forkからのPull Requestも同じSimulatorテストを実行できる。テストに失敗するとGitHub Actionsの必須チェックが失敗し、`.xcresult`はActionsのartifactとしてダウンロードできる。staging配信jobは署名とアップロードのために後述の認証情報を使う。
+共有SchemeのTest Actionでコードカバレッジを有効にし、GitHub Actionsでも`-enableCodeCoverage YES`を指定する。テスト後に`xcrun xccov view --report`でレポートを生成し、アプリ本体と`SubscriptionCore`のターゲット・ソースファイル別カバレッジをActionsのジョブログと実行サマリーへ出力する。Firebaseなどの依存パッケージはサマリーから除外する。テキストレポートと詳細を含む`.xcresult`はActionsのartifactからダウンロードできる。forkからのPull Requestもカバレッジを含むSimulatorテストを実行できる。テストに失敗すると必須チェックも失敗する。Simulatorテストjobはコード署名を無効にするため、Apple DeveloperやGoogle Cloudの認証情報は不要。staging配信jobは署名とアップロードのために後述の認証情報を使う。
 
 staging配信jobは同一リポジトリからのPull Requestに限り実行する。GitHub Repository Settings → Environmentsで`staging`環境を作成し、配信に必要な値を登録する。forkからのPull RequestはSimulatorテストのみ実行する。
 

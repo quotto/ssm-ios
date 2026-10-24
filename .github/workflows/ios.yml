@@ -25,7 +25,50 @@ jobs:
           -scheme SimpleSubscriptionManager
           -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
           -resultBundlePath "$RUNNER_TEMP/ssm-ios-tests.xcresult"
+          -enableCodeCoverage YES
           CODE_SIGNING_ALLOWED=NO
+
+      - name: Report XCTest code coverage
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          result_bundle="$RUNNER_TEMP/ssm-ios-tests.xcresult"
+          coverage_report="$RUNNER_TEMP/ssm-ios-coverage.txt"
+          target_report="$RUNNER_TEMP/ssm-ios-coverage-targets.txt"
+          if [[ ! -d "$result_bundle" ]]; then
+            echo "::warning::XCTest result bundle was not created; coverage is unavailable."
+            exit 0
+          fi
+          if ! xcrun xccov view --report --only-targets "$result_bundle" > "$target_report" 2> "$RUNNER_TEMP/xccov-stderr.txt"; then
+            echo "::warning::Xcode did not produce a code coverage report for this test run."
+            exit 0
+          fi
+          {
+            awk 'NR <= 2 || /SimpleSubscriptionManager\.app|SubscriptionCore\.framework/' "$target_report"
+            echo
+            echo 'Application source files'
+            xcrun xccov view --report --files-for-target 'SimpleSubscriptionManager.app' "$result_bundle" 2>/dev/null
+            echo
+            echo 'SubscriptionCore source files'
+            xcrun xccov view --report --files-for-target 'SubscriptionCore.framework' "$result_bundle" 2>/dev/null
+          } > "$coverage_report"
+          cat "$coverage_report"
+          {
+            echo '## XCTest code coverage'
+            echo
+            echo '```text'
+            cat "$coverage_report"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload code coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-code-coverage
+          path: ${{ runner.temp }}/ssm-ios-coverage.txt
+          if-no-files-found: ignore
 
       - name: Upload XCTest result bundle
         if: always()
