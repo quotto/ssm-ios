@@ -7,3 +7,4 @@ xcuserdata/
 *.moved-aside
 Firebase-*.plist
 GoogleService-Info*.plist
+AuthKey_*.p8

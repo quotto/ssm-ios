@@ -2,7 +2,7 @@
 
 ## 開発環境
 
-- Xcode 16以降
+- Xcode 26.2以降（Firebase SDK 13系を含むビルド）
 - iOS 18以降のiPhone Simulator
 - iPadではiPhoneアプリ互換として起動
 
@@ -27,3 +27,5 @@ XcodeのDebug構成はstaging、Release構成はproductionを使用する。環�
 Firebase project IDとBundle IDはplistに記録された値と一致させる。受領したstaging設定は稼働中APIで匿名認証と共有所属照会を確認した。Serverリポジトリの既定値はstaging/productionの両方でplistと異なるため、stagingは稼働設定が受領plistを受け入れることを確認し、productionはリリース前に稼働設定との一致を確認する。
 
 iOS Universal Linksは `Config/Staging.entitlements` と `Config/Production.entitlements` で環境別ドメインに分けている。Bundle IDは `com.simplesubscriptionmanager`、Apple Developer Team IDは `MM4G8YRVBB`。AASAは両ドメインで同じApp IDと `/invite/*` を宣言する。公開前にApp ID prefixと署名profileのAssociated Domains capabilityを確認し、Server側の配信後に実機でリンク起動を検証する。
+
+PR時のGitHub Actionsとmainマージ後のXcode Cloud/TestFlight設定は [`docs/ci-cd.md`](docs/ci-cd.md) を参照する。
