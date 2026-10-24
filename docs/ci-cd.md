@@ -89,6 +89,14 @@ staging配信jobは同一リポジトリからのPull Requestに限り実行す�
 
 認証で`invalid_grant: Error connecting to the given credential's issuer`が出た場合は、GitHub EnvironmentのProvider名ではなく、Google Cloud側ProviderのIssuer URLを確認する。Issuer URLを`https://token.actions.githubusercontent.com`にし、`https://token.actions.githubusercontent.com/.well-known/openid-configuration`と、そのJSONにある`jwks_uri`の両方をブラウザーから開けることを確認する。
 
+認証ログに`Permission 'iam.serviceAccounts.getAccessToken' denied`が出た場合は、Workload Identity Providerの受け入れではなく、サービスアカウントの権限付与を確認する。サービスアカウント`app-distributor@ssm-stg.iam.gserviceaccount.com`の権限に、次のPrincipalへWorkload Identity User (`roles/iam.workloadIdentityUser`) を付与する。これはプロジェクトIAMではなく、対象サービスアカウントのIAMポリシーに設定する。
+
+```text
+principalSet://iam.googleapis.com/projects/777850882398/locations/global/workloadIdentityPools/github-actions-staging/attribute.repository/quotto/ssm-ios
+```
+
+Pool ID、プロジェクト番号、属性名、Repositoryの値が実際のProviderとAttribute mappingに一致することも確認する。サービスアカウントには別途、プロジェクト側でFirebase App Distribution Admin (`roles/firebaseappdistro.admin`) が必要。Workflowはトークン発行を認証step内で先に検証し、権限不足を配信前に報告する。
+
 Apple APIキーはTeam API Keyを使い、自動署名に必要なDeveloper Portal操作を許可する。WIFのIssuer、claim、attribute conditionの意味は[Google Cloudの設定ガイド](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)と[GitHub OIDC claim一覧](https://docs.github.com/en/actions/reference/security/oidc)を参照する。
 
 Base64値はローカル端末で生成し、GitHub EnvironmentのSecretへ登録する。plistと秘密鍵をIssue、PR、ログ、リポジトリへ貼り付けない。

@@ -139,6 +139,7 @@ jobs:
           workload_identity_provider: ${{ vars.GOOGLE_CLOUD_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GOOGLE_CLOUD_SERVICE_ACCOUNT }}
           project_id: ssm-stg
+          token_format: access_token
 
       - uses: actions/setup-node@v4
         with:
@@ -155,7 +156,7 @@ jobs:
           PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
           COMMIT_SHA: ${{ github.sha }}
         run: >-
-          firebase --debug appdistribution:distribute "$STAGING_IPA"
+          firebase appdistribution:distribute "$STAGING_IPA"
           --app "$FIREBASE_APP_ID"
           --groups "$FIREBASE_APP_DISTRIBUTION_GROUPS"
           --release-notes "PR #${PULL_REQUEST_NUMBER} (${COMMIT_SHA:0:7})"
