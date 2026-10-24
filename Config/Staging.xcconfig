@@ -6,4 +6,3 @@ PRIVACY_URL = https:/$()/ssm-stg.wackwack.net/policy.html
 FIREBASE_PROJECT_ID = ssm-stg
 PRODUCT_BUNDLE_IDENTIFIER = com.simplesubscriptionmanager
 OTHER_LDFLAGS = $(inherited) -ObjC
-PROVISIONING_PROFILE_SPECIFIER = $(STAGING_PROVISIONING_PROFILE_SPECIFIER)
