@@ -16,6 +16,7 @@
 		A10000000000000000000007 /* LocalStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* LocalStore.swift */; };
 		A10000000000000000000008 /* LocalStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* LocalStoreTests.swift */; };
 		A10000000000000000000009 /* Resources/SubscriptionStore.xcdatamodeld in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* Resources/SubscriptionStore.xcdatamodeld */; };
+		A10000000000000000000035 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* Assets.xcassets */; };
 		A10000000000000000000014 /* PresetAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* PresetAPIClient.swift */; };
 		A10000000000000000000015 /* PresetAPIClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* PresetAPIClientTests.swift */; };
 		A10000000000000000000016 /* PresetSynchronizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* PresetSynchronizer.swift */; };
@@ -94,6 +95,7 @@
 		A20000000000000000000010 /* LocalStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStore.swift; sourceTree = "<group>"; };
 		A20000000000000000000011 /* LocalStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStoreTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000012 /* Resources/SubscriptionStore.xcdatamodeld */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = Resources/SubscriptionStore.xcdatamodeld; sourceTree = "<group>"; };
+		A20000000000000000000035 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000000000000000000013 /* PresetAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetAPIClient.swift; sourceTree = "<group>"; };
 		A20000000000000000000014 /* PresetAPIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetAPIClientTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000015 /* PresetSynchronizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetSynchronizer.swift; sourceTree = "<group>"; };
@@ -202,6 +204,7 @@
 			children = (
 				A20000000000000000000001 /* SimpleSubscriptionManagerApp.swift */,
 				AF0000000000000000000008 /* FirebaseAnonymousAuth.swift */,
+				A20000000000000000000035 /* Assets.xcassets */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -266,6 +269,7 @@
 			buildPhases = (
 				A70000000000000000000001 /* Frameworks */,
 				A10000000000000000000011 /* Sources */,
+				A10000000000000000000036 /* Resources */,
 				A60000000000000000000001 /* Embed Frameworks */,
 				AF0000000000000000000005 /* Copy Firebase configuration */,
 			);
@@ -347,6 +351,14 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		A10000000000000000000036 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000035 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A10000000000000000000013 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -514,6 +526,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = A20000000000000000000007 /* Staging.xcconfig */;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Config/Staging.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = MM4G8YRVBB;
@@ -537,6 +550,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = A20000000000000000000008 /* Production.xcconfig */;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Config/Production.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = MM4G8YRVBB;
