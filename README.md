@@ -2,7 +2,7 @@
 
 ## 開発環境
 
-- Xcode 26.2以降（Firebase SDK 13系を含むビルド）
+- Xcode 26.2以降（開発・ビルド環境。Firebase SDK 13系とLicenseListの要件）
 - iOS 18以降のiPhone Simulator
 - iPadではiPhoneアプリ互換として起動
 
@@ -31,3 +31,5 @@ iOS Universal Linksは `Config/Staging.entitlements` と `Config/Production.enti
 バージョンは `メジャー.マイナー.ビルド番号` とする。メジャー・マイナーの手動変更は `Config/Version.xcconfig` で行う。ローカルの初期値は `1.0.0`、CIでは各サービスのビルド番号をパッチに使用する。
 
 PR時のGitHub Actionsとmainマージ後のXcode Cloud/TestFlight設定・採番方法は [`docs/ci-cd.md`](docs/ci-cd.md) を参照する。
+
+オープンソースライセンス一覧は、XcodeのSwift Package依存に追加したLicenseListのビルドプラグインがビルド時に依存パッケージのライセンスファイルから生成し、アプリへ組み込む。設定画面からLicenseListのSwiftUI画面へ遷移する。`-clonedSourcePackagesDirPath`で標準外のSourcePackagesディレクトリを使うビルドでは、同じ絶対パスを`PLL_SOURCE_PACKAGES_PATH`にも設定する。
