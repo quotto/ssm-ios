@@ -21,6 +21,7 @@ jobs:
       - name: Build and test on iOS Simulator
         run: >-
           xcodebuild test
+          -skipPackagePluginValidation
           -project SimpleSubscriptionManager.xcodeproj
           -scheme SimpleSubscriptionManager
           -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
@@ -147,6 +148,7 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild archive \
+            -skipPackagePluginValidation \
             -project SimpleSubscriptionManager.xcodeproj \
             -scheme SimpleSubscriptionManager \
             -configuration Release \
