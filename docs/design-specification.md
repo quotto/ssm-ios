@@ -36,6 +36,8 @@
 
 iPadOSではiPhone互換表示を前提に同じ読み順と操作を維持し、専用の複数列レイアウトは設けない。（`IR-ENV-001`）
 
+アプリアイコンはAndroid版の `ic_launcher_foreground.xml` と背景色 `#148552` を元に、iPhone・iPad・App Store用の不透明な画像を使用する。iPhoneは縦向き、iPadは縦・横の全方向に対応する。（`IR-ENV-001`、`IR-NFR-006`）
+
 ### 3.2 色の役割
 
 | 役割 | ライト | ダーク | 使用先 |
