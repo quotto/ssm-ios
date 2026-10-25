@@ -13,6 +13,25 @@ Simulatorテストとテスター向け配信は別工程。Firebase App Distrib
 
 現在、stagingとproductionは同じBundle ID `com.simplesubscriptionmanager`を使用する。Firebase App DistributionとTestFlightの配信先・テスター管理は別になるが、iOS上では同じアプリ識別子のため、両環境を同じ端末へ別アプリとして同時インストールできない。環境別に共存させる場合はstaging Bundle IDを分け、Firebase登録、署名設定、Universal LinksのAASA設定も更新する必要がある。
 
+## バージョンとビルド番号
+
+- バージョンは `メジャー.マイナー.ビルド番号` とする。初期値は `1.0`。
+- メジャー・マイナーは `Config/Version.xcconfig` の `VERSION_MAJOR`・`VERSION_MINOR` を手動で変更する。
+- パッチは `CURRENT_PROJECT_VERSION` と同じ値とし、`MARKETING_VERSION` で組み立てる。
+- アプリと内蔵 `SubscriptionCore.framework` は共通の設定を使う。
+
+| ビルド環境 | ビルド番号 | バージョン例 |
+| --- | --- | --- |
+| ローカル | `0` | `1.0.0` |
+| GitHub Actions（staging） | `GITHUB_RUN_NUMBER` | run numberが42なら `1.0.42` |
+| Xcode Cloud（production） | `CI_BUILD_NUMBER` | Build 21なら `1.0.21` |
+
+- stagingとproductionは配信先ごとの番号を使い、両CI間で共通の連番は管理しない。
+- GitHub Actionsは同一runの再実行で同じ番号を使う。新しい番号が必要な場合は新規runを開始する。Xcode Cloudの再ビルドでは新しいBuild番号を使う。
+- Xcode Cloudでは `ci_scripts/ci_pre_xcodebuild.sh` が一時チェックアウト内のビルド番号を更新してからビルドする。エクスポート時の採番だけに依存しない。
+- `test-without-building` は採番済みのテスト成果物を使う別ワーカーで実行され、ソースの設定ファイルを持たないため採番処理を行わない。`build-for-testing` や `archive` では設定ファイルがなければ失敗させる。
+- アプリの `CFBundleShortVersionString` は `MARKETING_VERSION`、`CFBundleVersion` は `CURRENT_PROJECT_VERSION` を参照する。frameworkはInfo.plist自動生成で同じ値を設定する。
+
 ## GitHub Actions
 
 ワークフローは `.github/workflows/ios.yml`。`main`向けPull Requestの作成・更新時にGitHubホストの`macos-26`ランナーでXcodeの利用可能な安定版を使い、Simulatorテストとstaging配信を行う。
@@ -117,7 +136,7 @@ Firebase App DistributionのiOSリリースは150日間保持される。テス�
 
 ## Xcode CloudとTestFlight
 
-Xcode CloudのWorkflow定義はApp Store Connect/Xcodeで管理する。リポジトリにはFirebase設定を用意する `ci_scripts/ci_post_clone.sh` を置く。
+Xcode CloudのWorkflow定義はApp Store Connect/Xcodeで管理する。リポジトリにはFirebase設定を用意する `ci_scripts/ci_post_clone.sh` と、ビルド番号を反映する `ci_scripts/ci_pre_xcodebuild.sh` を置く。
 
 ### 事前設定
 
