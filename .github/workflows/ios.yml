@@ -27,6 +27,7 @@ jobs:
           -resultBundlePath "$RUNNER_TEMP/ssm-ios-tests.xcresult"
           -enableCodeCoverage YES
           CODE_SIGNING_ALLOWED=NO
+          CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
 
       - name: Report XCTest code coverage
         if: always()

@@ -28,4 +28,6 @@ Firebase project IDとBundle IDはplistに記録された値と一致させる�
 
 iOS Universal Linksは `Config/Staging.entitlements` と `Config/Production.entitlements` で環境別ドメインに分けている。Bundle IDは `com.simplesubscriptionmanager`、Apple Developer Team IDは `MM4G8YRVBB`。AASAは両ドメインで同じApp IDと `/invite/*` を宣言する。公開前にApp ID prefixと署名profileのAssociated Domains capabilityを確認し、Server側の配信後に実機でリンク起動を検証する。
 
-PR時のGitHub Actionsとmainマージ後のXcode Cloud/TestFlight設定は [`docs/ci-cd.md`](docs/ci-cd.md) を参照する。
+バージョンは `メジャー.マイナー.ビルド番号` とする。メジャー・マイナーの手動変更は `Config/Version.xcconfig` で行う。ローカルの初期値は `1.0.0`、CIでは各サービスのビルド番号をパッチに使用する。
+
+PR時のGitHub Actionsとmainマージ後のXcode Cloud/TestFlight設定・採番方法は [`docs/ci-cd.md`](docs/ci-cd.md) を参照する。
