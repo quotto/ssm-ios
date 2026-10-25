@@ -29,6 +29,7 @@ Simulatorテストとテスター向け配信は別工程。Firebase App Distrib
 - stagingとproductionは配信先ごとの番号を使い、両CI間で共通の連番は管理しない。
 - GitHub Actionsは同一runの再実行で同じ番号を使う。新しい番号が必要な場合は新規runを開始する。Xcode Cloudの再ビルドでは新しいBuild番号を使う。
 - Xcode Cloudでは `ci_scripts/ci_pre_xcodebuild.sh` が一時チェックアウト内のビルド番号を更新してからビルドする。エクスポート時の採番だけに依存しない。
+- `test-without-building` は採番済みのテスト成果物を使う別ワーカーで実行され、ソースの設定ファイルを持たないため採番処理を行わない。`build-for-testing` や `archive` では設定ファイルがなければ失敗させる。
 - アプリの `CFBundleShortVersionString` は `MARKETING_VERSION`、`CFBundleVersion` は `CURRENT_PROJECT_VERSION` を参照する。frameworkはInfo.plist自動生成で同じ値を設定する。
 
 ## GitHub Actions

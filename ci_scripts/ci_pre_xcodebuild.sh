@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 
+# テスト実行用ワーカーは採番済みの成果物を使い、ソース設定を持たない。
+if [ "${CI_XCODEBUILD_ACTION:-}" = "test-without-building" ]; then
+  exit 0
+fi
+
 script_directory=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repository_root=$(CDPATH= cd -- "${script_directory}/.." && pwd)
 build_number=${CI_BUILD_NUMBER:-}
