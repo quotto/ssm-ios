@@ -4,5 +4,4 @@ INVITE_BASE_URL = https:/$()/ssm-stg.wackwack.net
 TERMS_URL = https:/$()/ssm-stg.wackwack.net/terms
 PRIVACY_URL = https:/$()/ssm-stg.wackwack.net/policy
 FIREBASE_PROJECT_ID = ssm-stg
-PRODUCT_BUNDLE_IDENTIFIER = com.simplesubscriptionmanager
 OTHER_LDFLAGS = $(inherited) -ObjC
