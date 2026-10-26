@@ -406,30 +406,30 @@ private struct RootTabView: View {
     @State private var selectedTab: AppTab = .list
 
     var body: some View {
-        ZStack {
-            SubscriptionListView()
-                .opacity(selectedTab == .list ? 1 : 0)
-                .allowsHitTesting(selectedTab == .list)
-                .accessibilityHidden(selectedTab != .list)
-            SummaryView()
-                .opacity(selectedTab == .summary ? 1 : 0)
-                .allowsHitTesting(selectedTab == .summary)
-                .accessibilityHidden(selectedTab != .summary)
-            CategoryListView()
-                .opacity(selectedTab == .categories ? 1 : 0)
-                .allowsHitTesting(selectedTab == .categories)
-                .accessibilityHidden(selectedTab != .categories)
-            SharingView()
-                .opacity(selectedTab == .sharing ? 1 : 0)
-                .allowsHitTesting(selectedTab == .sharing)
-                .accessibilityHidden(selectedTab != .sharing)
-            SettingsView()
-                .opacity(selectedTab == .settings ? 1 : 0)
-                .allowsHitTesting(selectedTab == .settings)
-                .accessibilityHidden(selectedTab != .settings)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        VStack(spacing: 0) {
+            ZStack {
+                SubscriptionListView()
+                    .opacity(selectedTab == .list ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .list)
+                    .accessibilityHidden(selectedTab != .list)
+                SummaryView()
+                    .opacity(selectedTab == .summary ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .summary)
+                    .accessibilityHidden(selectedTab != .summary)
+                CategoryListView()
+                    .opacity(selectedTab == .categories ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .categories)
+                    .accessibilityHidden(selectedTab != .categories)
+                SharingView()
+                    .opacity(selectedTab == .sharing ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .sharing)
+                    .accessibilityHidden(selectedTab != .sharing)
+                SettingsView()
+                    .opacity(selectedTab == .settings ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .settings)
+                    .accessibilityHidden(selectedTab != .settings)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             bottomNavigation
         }
         .background(SSMStyle.background.ignoresSafeArea())
