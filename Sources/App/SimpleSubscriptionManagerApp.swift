@@ -538,7 +538,7 @@ private struct SubscriptionListView: View {
                 .accessibilityLabel("サブスクリプションを追加")
                 .disabled(model.subscriptions.count >= 1_000)
                 .padding(.trailing, 20)
-                .padding(.bottom, 90)
+                .padding(.bottom, 20)
             }
             .sheet(isPresented: $showingNewSubscription) { NewSubscriptionSheet() }
             .sheet(item: $subscriptionToEdit) { NewSubscriptionSheet(existing: $0) }
@@ -1272,7 +1272,7 @@ private struct SummaryView: View {
                         .accessibilityLabel("サブスクリプションを追加")
                         .disabled(model.subscriptions.count >= 1_000)
                         .padding(.trailing, 20)
-                        .padding(.bottom, 90)
+                        .padding(.bottom, 20)
                     }
                     .navigationDestination(for: SummaryCategory.self) { row in
                         SummaryCategoryDetailView(row: row, period: $period)
