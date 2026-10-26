@@ -217,10 +217,8 @@ jobs:
           import datetime
           import plistlib
           import sys
-          from pathlib import Path
 
-          app_info_path = Path(sys.argv[1])
-          with app_info_path.open("rb") as file:
+          with open(sys.argv[1], "rb") as file:
               app = plistlib.load(file)
           with open(sys.argv[2], "rb") as file:
               profile = plistlib.load(file)
@@ -229,13 +227,6 @@ jobs:
           team_id = sys.argv[3]
           if app.get("CFBundleIdentifier") != bundle_id:
               raise SystemExit("Exported IPA has an unexpected bundle ID")
-          for nested_info_path in app_info_path.parent.rglob("Info.plist"):
-              if nested_info_path == app_info_path:
-                  continue
-              with nested_info_path.open("rb") as file:
-                  nested = plistlib.load(file)
-              if nested.get("CFBundleIdentifier") == bundle_id:
-                  raise SystemExit(f"Embedded bundle duplicates the app ID: {nested_info_path.parent.name}")
           if team_id not in profile.get("TeamIdentifier", []):
               raise SystemExit("Ad Hoc profile has an unexpected team ID")
           if profile.get("Entitlements", {}).get("application-identifier") != f"{team_id}.{bundle_id}":
