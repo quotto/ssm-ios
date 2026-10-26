@@ -1741,6 +1741,7 @@ private struct SettingsView: View {
                     NavigationLink {
                         LicenseListView()
                             .navigationTitle("オープンソースライセンス")
+                            .navigationBarTitleDisplayMode(.inline)
                     } label: {
                         Text("オープンソースライセンス")
                             .foregroundStyle(SSMStyle.primary)
