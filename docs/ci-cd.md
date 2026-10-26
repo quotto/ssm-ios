@@ -121,7 +121,7 @@ WorkflowはApp Store Connect APIキーでXcodeの自動署名を実行し、Ad H
 
 GitHub-hosted runnerは各jobで新しい仮想マシンを使い、job終了時に破棄する。そのため、runnerのキーチェーンにXcodeが生成したローカル証明書と秘密鍵を保存しても次回jobには引き継がれない。Distribution署名はAppleのクラウド管理証明書を使い、Apple側で管理される署名資材を各実行で自動利用する。手動で証明書を書き出したり、`.p12`をGitHub Secretsへ保存したりしない。
 
-Staging配信では`Release`構成を使い、`Config/Staging.xcconfig`と`Config/Staging.entitlements`を明示してStaging向けArchiveを作る。Archiveは`CODE_SIGNING_ALLOWED=NO`で生成し、GitHub-hosted runner上でDevelopment証明書を作らない。ArchiveからAd Hoc IPAをエクスポートする時にXcodeの自動配布署名を行い、Appleのクラウド管理Distribution証明書を使う。
+Staging配信では`Release`構成を使い、`Config/Staging.xcconfig`と`Config/Staging.entitlements`を明示してStaging向けArchiveを作る。Archiveは`CODE_SIGNING_ALLOWED=NO`で生成し、GitHub-hosted runner上でDevelopment証明書を作らない。ArchiveからAd Hoc IPAをエクスポートする時にXcodeの自動配布署名を行い、Appleのクラウド管理Distribution証明書を使う。`-xcconfig`は全ターゲットへ適用されるため、Bundle IDはアプリターゲットに設定し、内包するフレームワークと重複させない。アップロード前にIPAのコード署名、プロファイルのTeam ID・App ID・有効期限・登録端末の有無を検証する。
 
 Base64値はローカル端末で生成し、GitHub Environment `staging`のSecretsへ登録する。plist、`.p12`、プロファイル、秘密鍵、パスワードをIssue、PR、ログ、リポジトリへ貼り付けない。
 
@@ -136,7 +136,7 @@ Firebase App DistributionのiOSリリースは150日間保持される。テス�
 
 ## Xcode CloudとTestFlight
 
-Xcode CloudのWorkflow定義はApp Store Connect/Xcodeで管理する。リポジトリにはFirebase設定を用意する `ci_scripts/ci_post_clone.sh` と、ビルド番号を反映する `ci_scripts/ci_pre_xcodebuild.sh` を置く。
+Xcode CloudのWorkflow定義はApp Store Connect/Xcodeで管理する。リポジトリにはFirebase設定を用意する `ci_scripts/ci_post_clone.sh` と、ビルド番号を反映する `ci_scripts/ci_pre_xcodebuild.sh` を置く。前者は非対話環境でLicenseListのビルドプラグインを実行できるよう、Xcode Cloudワーカーのプラグイン承認確認を省略する。実行するパッケージのリビジョンはコミット済みの`Package.resolved`で固定する。
 
 ### 事前設定
 

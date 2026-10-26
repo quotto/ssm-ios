@@ -21,6 +21,7 @@ jobs:
       - name: Build and test on iOS Simulator
         run: >-
           xcodebuild test
+          -skipPackagePluginValidation
           -project SimpleSubscriptionManager.xcodeproj
           -scheme SimpleSubscriptionManager
           -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
@@ -140,13 +141,14 @@ jobs:
           chmod 600 "$key"
           echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
 
-      - name: Archive signed staging app
+      - name: Archive staging app
         shell: bash
         env:
           APPLE_TEAM_ID: MM4G8YRVBB
         run: |
           set -euo pipefail
           xcodebuild archive \
+            -skipPackagePluginValidation \
             -project SimpleSubscriptionManager.xcodeproj \
             -scheme SimpleSubscriptionManager \
             -configuration Release \
@@ -193,6 +195,49 @@ jobs:
             exit 1
           fi
           echo "STAGING_IPA=$ipa" >> "$GITHUB_ENV"
+
+      - name: Verify exported Ad Hoc IPA
+        shell: bash
+        env:
+          APPLE_TEAM_ID: MM4G8YRVBB
+        run: |
+          set -euo pipefail
+          unpacked="$RUNNER_TEMP/staging-ipa-verification"
+          mkdir -p "$unpacked"
+          unzip -q "$STAGING_IPA" -d "$unpacked"
+          app="$unpacked/Payload/SimpleSubscriptionManager.app"
+          profile="$app/embedded.mobileprovision"
+          if [[ ! -d "$app" || ! -f "$profile" ]]; then
+            echo "::error::Exported IPA is missing the app or provisioning profile."
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+          security cms -D -i "$profile" > "$unpacked/profile.plist"
+          python3 - "$app/Info.plist" "$unpacked/profile.plist" "$APPLE_TEAM_ID" <<'PY'
+          import datetime
+          import plistlib
+          import sys
+
+          with open(sys.argv[1], "rb") as file:
+              app = plistlib.load(file)
+          with open(sys.argv[2], "rb") as file:
+              profile = plistlib.load(file)
+
+          bundle_id = "com.simplesubscriptionmanager"
+          team_id = sys.argv[3]
+          if app.get("CFBundleIdentifier") != bundle_id:
+              raise SystemExit("Exported IPA has an unexpected bundle ID")
+          if team_id not in profile.get("TeamIdentifier", []):
+              raise SystemExit("Ad Hoc profile has an unexpected team ID")
+          if profile.get("Entitlements", {}).get("application-identifier") != f"{team_id}.{bundle_id}":
+              raise SystemExit("Ad Hoc profile does not match the app ID")
+          devices = profile.get("ProvisionedDevices", [])
+          if not devices:
+              raise SystemExit("Ad Hoc profile has no registered devices")
+          if profile["ExpirationDate"] <= datetime.datetime.utcnow():
+              raise SystemExit("Ad Hoc profile has expired")
+          print(f"Ad Hoc signature verified; profile includes {len(devices)} device(s).")
+          PY
 
       - uses: google-github-actions/auth@v3
         with:

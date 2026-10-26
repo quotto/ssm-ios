@@ -3,6 +3,7 @@ import UIKit
 import Charts
 import CoreImage.CIFilterBuiltins
 import SubscriptionCore
+import LicenseList
 
 @main
 struct SimpleSubscriptionManagerApp: App {
@@ -1737,6 +1738,10 @@ private struct SettingsView: View {
                 Section {
                     if let termsURL { Link("利用規約", destination: termsURL) }
                     if let privacyURL { Link("プライバシーポリシー", destination: privacyURL) }
+                    NavigationLink("オープンソースライセンス") {
+                        LicenseListView()
+                            .navigationTitle("オープンソースライセンス")
+                    }
                 }
             }
             .navigationTitle("設定")

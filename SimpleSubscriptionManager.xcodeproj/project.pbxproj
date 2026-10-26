@@ -41,6 +41,7 @@
 		AF0000000000000000000001 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = AF0000000000000000000002 /* FirebaseAuth */; };
 		AF0000000000000000000003 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF0000000000000000000004 /* FirebaseCore */; };
 		AF0000000000000000000007 /* FirebaseAnonymousAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000008 /* FirebaseAnonymousAuth.swift */; };
+		AF0000000000000000000011 /* LicenseList in Frameworks */ = {isa = PBXBuildFile; productRef = AF0000000000000000000013 /* LicenseList */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -130,6 +131,7 @@
 				A10000000000000000000004 /* SubscriptionCore.framework in Frameworks */,
 				AF0000000000000000000001 /* FirebaseAuth in Frameworks */,
 				AF0000000000000000000003 /* FirebaseCore in Frameworks */,
+				AF0000000000000000000011 /* LicenseList in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -282,6 +284,7 @@
 			packageProductDependencies = (
 				AF0000000000000000000002 /* FirebaseAuth */,
 				AF0000000000000000000004 /* FirebaseCore */,
+				AF0000000000000000000013 /* LicenseList */,
 			);
 			productName = SimpleSubscriptionManager;
 			productReference = A20000000000000000000005 /* SimpleSubscriptionManager.app */;
@@ -338,6 +341,7 @@
 			mainGroup = A80000000000000000000001;
 			packageReferences = (
 				AF0000000000000000000006 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				AF0000000000000000000012 /* XCRemoteSwiftPackageReference "LicenseList" */,
 			);
 			productRefGroup = A80000000000000000000004 /* Products */;
 			projectDirPath = "";
@@ -539,6 +543,7 @@
 					"@loader_path/Frameworks",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.simplesubscriptionmanager;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
@@ -563,6 +568,7 @@
 					"@loader_path/Frameworks",
 				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.simplesubscriptionmanager;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
@@ -646,6 +652,14 @@
 				minimumVersion = 13.0.0;
 			};
 		};
+		AF0000000000000000000012 /* XCRemoteSwiftPackageReference "LicenseList" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/cybozu/LicenseList.git";
+			requirement = {
+				kind = exactVersion;
+				version = 2.5.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -658,6 +672,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = AF0000000000000000000006 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseCore;
+		};
+		AF0000000000000000000013 /* LicenseList */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AF0000000000000000000012 /* XCRemoteSwiftPackageReference "LicenseList" */;
+			productName = LicenseList;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
