@@ -136,7 +136,7 @@ Firebase App DistributionのiOSリリースは150日間保持される。テス�
 
 ## Xcode CloudとTestFlight
 
-Xcode CloudのWorkflow定義はApp Store Connect/Xcodeで管理する。リポジトリにはFirebase設定を用意する `ci_scripts/ci_post_clone.sh` と、ビルド番号を反映する `ci_scripts/ci_pre_xcodebuild.sh` を置く。
+Xcode CloudのWorkflow定義はApp Store Connect/Xcodeで管理する。リポジトリにはFirebase設定を用意する `ci_scripts/ci_post_clone.sh` と、ビルド番号を反映する `ci_scripts/ci_pre_xcodebuild.sh` を置く。前者は非対話環境でLicenseListのビルドプラグインを実行できるよう、Xcode Cloudワーカーのプラグイン承認確認を省略する。実行するパッケージのリビジョンはコミット済みの`Package.resolved`で固定する。
 
 ### 事前設定
 

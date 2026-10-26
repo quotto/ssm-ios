@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 
+# Xcode Cloud cannot show the trust prompt for LicenseList's build plugin.
+# Package.resolved pins the plugin's source revision for this build.
+/usr/bin/defaults write com.apple.dt.Xcode IDESkipPackagePluginFingerprintValidatation -bool YES
+
 script_directory=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repository_root=$(CDPATH= cd -- "${script_directory}/.." && pwd)
 
