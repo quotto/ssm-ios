@@ -406,30 +406,30 @@ private struct RootTabView: View {
     @State private var selectedTab: AppTab = .list
 
     var body: some View {
-        ZStack {
-            SubscriptionListView()
-                .opacity(selectedTab == .list ? 1 : 0)
-                .allowsHitTesting(selectedTab == .list)
-                .accessibilityHidden(selectedTab != .list)
-            SummaryView()
-                .opacity(selectedTab == .summary ? 1 : 0)
-                .allowsHitTesting(selectedTab == .summary)
-                .accessibilityHidden(selectedTab != .summary)
-            CategoryListView()
-                .opacity(selectedTab == .categories ? 1 : 0)
-                .allowsHitTesting(selectedTab == .categories)
-                .accessibilityHidden(selectedTab != .categories)
-            SharingView()
-                .opacity(selectedTab == .sharing ? 1 : 0)
-                .allowsHitTesting(selectedTab == .sharing)
-                .accessibilityHidden(selectedTab != .sharing)
-            SettingsView()
-                .opacity(selectedTab == .settings ? 1 : 0)
-                .allowsHitTesting(selectedTab == .settings)
-                .accessibilityHidden(selectedTab != .settings)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        VStack(spacing: 0) {
+            ZStack {
+                SubscriptionListView()
+                    .opacity(selectedTab == .list ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .list)
+                    .accessibilityHidden(selectedTab != .list)
+                SummaryView()
+                    .opacity(selectedTab == .summary ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .summary)
+                    .accessibilityHidden(selectedTab != .summary)
+                CategoryListView()
+                    .opacity(selectedTab == .categories ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .categories)
+                    .accessibilityHidden(selectedTab != .categories)
+                SharingView()
+                    .opacity(selectedTab == .sharing ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .sharing)
+                    .accessibilityHidden(selectedTab != .sharing)
+                SettingsView()
+                    .opacity(selectedTab == .settings ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .settings)
+                    .accessibilityHidden(selectedTab != .settings)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             bottomNavigation
         }
         .background(SSMStyle.background.ignoresSafeArea())
@@ -538,7 +538,7 @@ private struct SubscriptionListView: View {
                 .accessibilityLabel("サブスクリプションを追加")
                 .disabled(model.subscriptions.count >= 1_000)
                 .padding(.trailing, 20)
-                .padding(.bottom, 90)
+                .padding(.bottom, 20)
             }
             .sheet(isPresented: $showingNewSubscription) { NewSubscriptionSheet() }
             .sheet(item: $subscriptionToEdit) { NewSubscriptionSheet(existing: $0) }
@@ -1272,7 +1272,7 @@ private struct SummaryView: View {
                         .accessibilityLabel("サブスクリプションを追加")
                         .disabled(model.subscriptions.count >= 1_000)
                         .padding(.trailing, 20)
-                        .padding(.bottom, 90)
+                        .padding(.bottom, 20)
                     }
                     .navigationDestination(for: SummaryCategory.self) { row in
                         SummaryCategoryDetailView(row: row, period: $period)
