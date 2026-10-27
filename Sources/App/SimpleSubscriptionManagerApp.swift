@@ -1738,9 +1738,13 @@ private struct SettingsView: View {
                 Section {
                     if let termsURL { Link("利用規約", destination: termsURL) }
                     if let privacyURL { Link("プライバシーポリシー", destination: privacyURL) }
-                    NavigationLink("オープンソースライセンス") {
+                    NavigationLink {
                         LicenseListView()
                             .navigationTitle("オープンソースライセンス")
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        Text("オープンソースライセンス")
+                            .foregroundStyle(SSMStyle.primary)
                     }
                 }
             }
