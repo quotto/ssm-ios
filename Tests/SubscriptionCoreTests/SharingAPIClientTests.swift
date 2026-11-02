@@ -158,6 +158,34 @@ final class SharingAPIClientTests: XCTestCase {
         XCTAssertEqual(recorder.body, body)
     }
 
+    func testCreateCommandsSendRequiredIDThroughRecoveryPath() async throws {
+        let workspaceID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+        let category = try SubscriptionCore.Category(
+            id: UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!, name: "動画", color: "#42A5F5"
+        )
+        let subscription = Subscription(
+            id: UUID(uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")!, name: "動画プラン", cycle: .monthly,
+            amount: try SubscriptionAmount(minorUnits: 1_299, currency: .usd), categoryID: category.id, status: .active
+        )
+        for (command, path) in [
+            (try SharingMutationCommand.createCategory(category), "/v1/sharing/categories"),
+            (try SharingMutationCommand.createSubscription(subscription), "/v1/sharing/subscriptions")
+        ] {
+            let (client, recorder) = try makeClient(response: #"{"itemRevision":1,"workspaceRevision":2}"#, status: 201)
+            let recovery = SharingMutationRecovery(
+                operationType: command.operationType, workspaceID: workspaceID, targetID: command.targetID,
+                mutationID: UUID(), expectedRevision: nil, requestBody: command.requestBody
+            )
+
+            try await client.performSharedMutation(recovery)
+
+            XCTAssertEqual(recorder.request?.httpMethod, "POST")
+            XCTAssertEqual(recorder.request?.url?.path, path)
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(recorder.body)) as? [String: Any])
+            XCTAssertEqual(body["id"] as? String, command.targetID.uuidString.lowercased())
+        }
+    }
+
     func testMemberLabelUpdateAndLeaveValidateResponsesAndWorkspaceHint() async throws {
         let workspaceID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
         let memberID = UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!
