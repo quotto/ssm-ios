@@ -6,7 +6,7 @@ final class SharingMutationCoordinatorTests: XCTestCase {
         let category = try Category(id: UUID(uuidString: "22222222-2222-4222-8222-222222222222")!, name: "動画", color: "#42A5F5")
         let createCategory = try SharingMutationCommand.createCategory(category)
         XCTAssertEqual(createCategory.operationType, "CATEGORY_CREATE")
-        XCTAssertEqual(try JSONSerialization.jsonObject(with: XCTUnwrap(createCategory.requestBody)) as? [String: String], ["name": "動画", "color": "#42A5F5"])
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: XCTUnwrap(createCategory.requestBody)) as? [String: String], ["id": category.id.uuidString.lowercased(), "name": "動画", "color": "#42A5F5"])
         let deleteCategory = try SharingMutationCommand.deleteCategory(id: category.id, expectedRevision: 7)
         XCTAssertEqual(deleteCategory.operationType, "CATEGORY_DELETE")
         XCTAssertEqual(deleteCategory.expectedRevision, 7)
@@ -18,6 +18,7 @@ final class SharingMutationCoordinatorTests: XCTestCase {
         )
         let createSubscription = try SharingMutationCommand.createSubscription(subscription)
         let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: XCTUnwrap(createSubscription.requestBody)) as? [String: Any])
+        XCTAssertEqual(body["id"] as? String, subscription.id.uuidString.lowercased())
         XCTAssertEqual(body["serviceName"] as? String, "動画プラン")
         XCTAssertEqual(body["billingCycle"] as? String, "MONTHLY")
         XCTAssertEqual(body["amount"] as? Int64, 1_299)
@@ -28,6 +29,48 @@ final class SharingMutationCoordinatorTests: XCTestCase {
         XCTAssertEqual(delete.operationType, "SUBSCRIPTION_DELETE")
         XCTAssertEqual(delete.expectedRevision, 12)
         XCTAssertEqual(try JSONSerialization.jsonObject(with: XCTUnwrap(delete.requestBody)) as? [String: Int64], ["expectedRevision": 12])
+    }
+
+    func testLegacyCreateMutationIsRepairedBeforeRetry() async throws {
+        let store = try LocalStore(inMemory: true)
+        try store.replaceSharedSnapshot(try mutationSnapshot(revision: 1, categoryName: "動画"), replacingLocalData: true)
+        let targetID = UUID(uuidString: "44444444-4444-4444-8444-444444444444")!
+        let oldMutationID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+        let legacyBody = Data(#"{"serviceName":"動画プラン","billingCycle":"MONTHLY","amount":1299,"currency":"USD","categoryId":null,"status":"ACTIVE"}"#.utf8)
+        try store.beginSharingMutation(operationType: "SUBSCRIPTION_CREATE", targetID: targetID, mutationID: oldMutationID, requestBody: legacyBody)
+        let api = FakeSharingMutationAPI(snapshot: try mutationSnapshot(revision: 2, categoryName: "動画"))
+        let coordinator = SharingMutationCoordinator(store: store, api: api)
+
+        _ = try? await coordinator.resumePendingMutation()
+        let recovered = try XCTUnwrap(store.pendingSharingMutation())
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(recovered.requestBody)) as? [String: Any])
+        XCTAssertEqual(body["id"] as? String, targetID.uuidString.lowercased())
+        XCTAssertNotEqual(recovered.mutationID, oldMutationID)
+    }
+
+    func testLegacyCategoryCreateIsRepairedWithoutChangingTarget() throws {
+        let store = try LocalStore(inMemory: true)
+        try store.replaceSharedSnapshot(try mutationSnapshot(revision: 1, categoryName: "動画"), replacingLocalData: true)
+        let targetID = UUID(uuidString: "55555555-5555-4555-8555-555555555555")!
+        let oldMutationID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+        let newMutationID = UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!
+        try store.beginSharingMutation(
+            operationType: "CATEGORY_CREATE", targetID: targetID, mutationID: oldMutationID,
+            requestBody: Data(##"{"name":"音楽","color":"#42A5F5"}"##.utf8)
+        )
+
+        let pending = try XCTUnwrap(store.pendingSharingMutation())
+        XCTAssertTrue(try store.isLegacyCreateMutation(pending))
+        try store.repairLegacyCreateMutation(pending, mutationID: newMutationID)
+
+        let repaired = try XCTUnwrap(store.pendingSharingMutation())
+        XCTAssertEqual(repaired.targetID, targetID)
+        XCTAssertEqual(repaired.mutationID, newMutationID)
+        XCTAssertFalse(try store.isLegacyCreateMutation(repaired))
+        XCTAssertEqual(
+            try JSONSerialization.jsonObject(with: XCTUnwrap(repaired.requestBody)) as? [String: String],
+            ["id": targetID.uuidString.lowercased(), "name": "音楽", "color": "#42A5F5"]
+        )
     }
 
     func testTransportFailureRetriesSameMutationAndAppliesCompleteWorkspaceSnapshot() async throws {
