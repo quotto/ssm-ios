@@ -12,6 +12,14 @@ public enum SharingMutationCoordinatorError: Error, Equatable, LocalizedError {
     }
 }
 
+public enum SharingMemberLabelValidationError: Error, Equatable, LocalizedError {
+    case tooLong
+
+    public var errorDescription: String? {
+        "参加者名は30文字以内で入力してください"
+    }
+}
+
 public struct SharingMutationCommand: Equatable, Sendable {
     public let operationType: String
     public let targetID: UUID
@@ -97,7 +105,8 @@ public struct SharingMutationCommand: Equatable, Sendable {
 
     public static func updateMemberLabel(membershipID: UUID, label: String) throws -> Self {
         let scalars = Array(label.unicodeScalars)
-        guard (1...30).contains(scalars.count),
+        guard scalars.count <= 30 else { throw SharingMemberLabelValidationError.tooLong }
+        guard !scalars.isEmpty,
               !scalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
               let first = scalars.first, !CharacterSet.whitespacesAndNewlines.contains(first),
               let last = scalars.last, !CharacterSet.whitespacesAndNewlines.contains(last) else {

@@ -55,8 +55,25 @@ private final class AppModel: ObservableObject {
 
     init() {
         do {
-            store = try LocalStore()
+            #if targetEnvironment(simulator)
+            // Keep this fixture off physical devices and avoid touching shared API state in UI regression tests.
+            let usesSharedOwnerUITestFixture = ProcessInfo.processInfo.arguments.contains("uiTestSharedOwner")
+                || UserDefaults.standard.bool(forKey: "uiTestSharedOwner")
+            let initializedStore = try LocalStore(inMemory: usesSharedOwnerUITestFixture)
+            if usesSharedOwnerUITestFixture {
+                try initializedStore.replaceSharedSnapshot(Self.sharedOwnerUITestSnapshot(), replacingLocalData: true)
+            }
+            #else
+            let initializedStore = try LocalStore()
+            #endif
+            store = initializedStore
             reload()
+            #if targetEnvironment(simulator)
+            if usesSharedOwnerUITestFixture {
+                sharingRuntimeReady = true
+                return
+            }
+            #endif
             Task { await configureRemoteServices() }
         } catch {
             store = nil
@@ -335,6 +352,35 @@ private final class AppModel: ObservableObject {
             _ = try await SharingJoinCoordinator(store: store, api: api).resumePendingJoin()
         }
     }
+
+    #if targetEnvironment(simulator)
+    private static func sharedOwnerUITestSnapshot() throws -> ValidatedSharingSnapshot {
+        try ValidatedSharingSnapshot(
+            snapshot: SharingSnapshotInput(
+                workspaceID: "00000000-0000-4000-8000-000000000001",
+                workspaceRevision: 1,
+                members: [
+                    SharingMemberInput(
+                        membershipID: "11111111-1111-4111-8111-111111111111",
+                        role: "OWNER",
+                        label: "オーナー"
+                    ),
+                    SharingMemberInput(
+                        membershipID: "22222222-2222-4222-8222-222222222222",
+                        role: "MEMBER",
+                        label: "家族"
+                    )
+                ],
+                categories: [],
+                subscriptions: []
+            ),
+            selfMembership: SharingSelfMembershipInput(
+                membershipID: "11111111-1111-4111-8111-111111111111",
+                role: "OWNER"
+            )
+        )
+    }
+    #endif
 }
 
 private enum SSMStyle {
@@ -2145,23 +2191,35 @@ private struct SharingView: View {
             }
             Spacer(minLength: 8)
             if model.sharingLifecycle == .sharedOwner {
-                Button { memberToEdit = member } label: {
-                    Image(systemName: "pencil")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Color(uiColor: .secondaryLabel))
-                        .frame(width: 44, height: 44)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
-                }
-                .accessibilityLabel("\(member.label)の名前を編集")
-                if member.role == .member {
-                    Button { memberToRemove = member } label: {
-                        Image(systemName: "xmark")
-                            .font(.title3.weight(.medium))
-                            .foregroundStyle(Color(hex: "#B3261E"))
-                            .frame(width: 44, height: 44)
-                            .background(Color(hex: "#FCE2DF"), in: RoundedRectangle(cornerRadius: 12))
+                HStack(spacing: 0) {
+                    Button { memberToEdit = member } label: {
+                        Image(systemName: "pencil")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
+                            .frame(width: 36, height: 36)
+                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
                     }
-                    .accessibilityLabel("\(member.label)を共有から削除")
+                    .buttonStyle(.plain)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                    .accessibilityLabel("\(member.label)の名前を編集")
+                    if member.role == .member {
+                        Button { memberToRemove = member } label: {
+                            Image(systemName: "xmark")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(Color(hex: "#B3261E"))
+                                .frame(width: 36, height: 36)
+                                .background(Color(hex: "#FCE2DF"), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                        .accessibilityLabel("\(member.label)を共有から削除")
+                    } else {
+                        Color.clear
+                            .frame(width: 44, height: 44)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
         }
