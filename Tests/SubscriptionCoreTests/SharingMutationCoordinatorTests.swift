@@ -2,6 +2,25 @@ import XCTest
 @testable import SubscriptionCore
 
 final class SharingMutationCoordinatorTests: XCTestCase {
+    func testMemberLabelOverThirtyUnicodeScalarsReportsInputLimit() throws {
+        let memberID = UUID(uuidString: "22222222-2222-4222-8222-222222222222")!
+
+        XCTAssertNoThrow(
+            try SharingMutationCommand.updateMemberLabel(
+                membershipID: memberID,
+                label: String(repeating: "😀", count: 30)
+            )
+        )
+        XCTAssertThrowsError(
+            try SharingMutationCommand.updateMemberLabel(
+                membershipID: memberID,
+                label: String(repeating: "a", count: 31)
+            )
+        ) { error in
+            XCTAssertEqual(error.localizedDescription, "参加者名は30文字以内で入力してください")
+        }
+    }
+
     func testCreateAndDeleteCommandsKeepAPIFieldsAndOptimisticRevision() throws {
         let category = try Category(id: UUID(uuidString: "22222222-2222-4222-8222-222222222222")!, name: "動画", color: "#42A5F5")
         let createCategory = try SharingMutationCommand.createCategory(category)

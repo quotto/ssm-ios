@@ -1,0 +1,23 @@
+appId: com.simplesubscriptionmanager
+name: 共有メンバーの編集・削除操作を分離する
+---
+- launchApp:
+    clearState: true
+    arguments:
+      uiTestSharedOwner: true
+- tapOn: 共有
+- assertVisible: 家族の名前を編集
+- assertVisible: 家族を共有から削除
+- tapOn: 家族を共有から削除
+- assertVisible: 参加者を削除しますか？
+- assertNotVisible: 参加者名を編集
+- tapOn: キャンセル
+- tapOn: 家族の名前を編集
+- assertVisible: 参加者名を編集
+- assertNotVisible: 参加者を削除しますか？
+- tapOn: 参加者名
+- eraseText
+- inputText: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- tapOn: 保存
+- assertVisible: 参加者名は30文字以内で入力してください
+- assertVisible: 参加者名を編集
