@@ -496,7 +496,7 @@ private struct RootTabView: View {
         }
         .sheet(isPresented: Binding(get: { model.pendingInvitationPreview != nil }, set: { if !$0 { model.dismissInvitation() } })) {
             if let preview = model.pendingInvitationPreview {
-                InvitationAcceptanceSheet(preview: preview, hasLocalChanges: model.invitationHasLocalChanges) {
+                InvitationAcceptanceSheet(preview: preview) {
                     Task { await model.acceptInvitation() }
                 } onCancel: { model.dismissInvitation() }
                     .environmentObject(model)
@@ -2312,23 +2312,20 @@ private struct InvitationIssuanceSheet: View {
 private struct InvitationAcceptanceSheet: View {
     @EnvironmentObject private var model: AppModel
     let preview: InvitationPreview
-    let hasLocalChanges: Bool
     let onAccept: () -> Void
     let onCancel: () -> Void
-    @State private var confirmingReplacement = false
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("招待") {
+                Section {
                     LabeledContent("参加者名", value: preview.label)
                     Text("この共有に参加すると、共有データがこの端末に保存されます。")
-                }
-                if hasLocalChanges {
-                    Section("置き換わる内容") {
-                        Text("この端末の登録サブスクリプションとカテゴリは、参加先の共有データに置き換わります。")
-                            .foregroundStyle(.red)
-                    }
+                } header: {
+                    Text("招待")
+                } footer: {
+                    Text("この端末の登録サブスクリプションとカテゴリは、参加先の共有データに置き換わります。")
+                        .foregroundStyle(.red)
                 }
                 if !preview.canAccept {
                     Text("この招待は利用できません")
@@ -2336,9 +2333,7 @@ private struct InvitationAcceptanceSheet: View {
                 }
                 if let message = model.sharingErrorMessage { Text(message).foregroundStyle(.red) }
                 Section {
-                    Button(hasLocalChanges ? "置き換えを確認して参加" : "共有に参加") {
-                        if hasLocalChanges { confirmingReplacement = true } else { onAccept() }
-                    }
+                    Button("共有に参加", action: onAccept)
                     .buttonStyle(.borderedProminent)
                     .disabled(!preview.canAccept)
                     Button("キャンセル", role: .cancel, action: onCancel)
@@ -2346,12 +2341,6 @@ private struct InvitationAcceptanceSheet: View {
             }
             .navigationTitle("共有に参加")
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog("端末データを置き換えますか？", isPresented: $confirmingReplacement, titleVisibility: .visible) {
-                Button("置き換えて共有に参加", role: .destructive, action: onAccept)
-                Button("キャンセル", role: .cancel) {}
-            } message: {
-                Text("この端末の登録サブスクリプションとカテゴリを、招待先の共有データに置き換えます。")
-            }
         }
     }
 }
