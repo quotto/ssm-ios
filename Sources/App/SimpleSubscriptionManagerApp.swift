@@ -45,12 +45,15 @@ private final class AppModel: ObservableObject {
     @Published private(set) var invitationHasLocalChanges = false
     @Published private(set) var sharingRuntimeReady = false
     @Published private(set) var sharingAvailabilityMessage: String?
+    @Published private(set) var isRefreshingSharedData = false
+    @Published var sharingRefreshErrorMessage: String?
     @Published var sharingErrorMessage: String?
     @Published var errorMessage: String?
 
     private let store: LocalStore?
     private var sharingAPI: SharingAPIClient?
     private var identityCoordinator: SharingIdentityCoordinator?
+    private var refreshCoordinator: SharingRefreshCoordinator?
     private var pendingInvitationToken: String?
 
     init() {
@@ -95,6 +98,33 @@ private final class AppModel: ObservableObject {
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    func refreshSharedData() async {
+        guard sharingWorkspaceID != nil else { return }
+        guard let refreshCoordinator else {
+            sharingRefreshErrorMessage = sharingAvailabilityMessage ?? "共有機能を利用できません"
+            return
+        }
+
+        isRefreshingSharedData = true
+        defer { isRefreshingSharedData = false }
+
+        do {
+            switch try await refreshCoordinator.refresh() {
+            case .membershipRevoked:
+                sharingErrorMessage = "共有から削除されたため、この端末の共有データを初期化しました。"
+            case .workspaceDeleted:
+                sharingErrorMessage = "共有データが削除されたため、この端末をローカル管理へ戻しました。"
+            case .savedWorkspaceUnavailable:
+                sharingRefreshErrorMessage = SharingAPIError.notFound.localizedDescription
+            case .localOnly, .restored, .replacementRequiresConfirmation, .refreshed:
+                sharingRefreshErrorMessage = nil
+            }
+            reload()
+        } catch {
+            sharingRefreshErrorMessage = error.localizedDescription
         }
     }
 
@@ -292,10 +322,17 @@ private final class AppModel: ObservableObject {
             }
             let api = try SharingAPIClient(baseURL: apiURL, tokenProvider: provider)
             sharingAPI = api
+            let refresh = SharingRefreshCoordinator(store: store, api: api)
+            refreshCoordinator = refresh
             try await resumePendingSharingWork(store: store, api: api)
             let identity = SharingIdentityCoordinator(store: store, api: api)
             identityCoordinator = identity
-            switch try await identity.checkOnLaunch() {
+            let identityResult = if try store.sharingWorkspaceID() == nil {
+                try await identity.checkOnLaunch()
+            } else {
+                try await refresh.refresh()
+            }
+            switch identityResult {
             case .replacementRequiresConfirmation(let workspaceID):
                 pendingSharingRestoreWorkspaceID = workspaceID
             case .membershipRevoked:
@@ -490,6 +527,14 @@ private struct RootTabView: View {
         } message: {
             Text("このFirebase匿名ユーザーは共有に参加しています。この端末の登録内容とカテゴリを共有データで置き換えます。置き換え前に端末データを確認してください。")
         }
+        .alert("共有データを更新できませんでした", isPresented: Binding(
+            get: { model.sharingRefreshErrorMessage != nil },
+            set: { if !$0 { model.sharingRefreshErrorMessage = nil } }
+        )) {
+            Button("閉じる", role: .cancel) { model.sharingRefreshErrorMessage = nil }
+        } message: {
+            Text(model.sharingRefreshErrorMessage ?? "")
+        }
         .onOpenURL {
             selectedTab = .sharing
             model.receiveInvitationURL($0)
@@ -543,6 +588,43 @@ private struct RootTabView: View {
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .frame(minHeight: 44)
+    }
+}
+
+private struct SharedRefreshButton: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        if model.sharingWorkspaceID != nil {
+            Button {
+                Task { await model.refreshSharedData() }
+            } label: {
+                Group {
+                    if model.isRefreshingSharedData {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
+                    }
+                }
+                .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .disabled(model.isRefreshingSharedData)
+            .accessibilityLabel(model.isRefreshingSharedData ? "共有データを更新中" : "共有データを更新")
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func sharedRefreshable(enabled: Bool, action: @escaping () async -> Void) -> some View {
+        if enabled {
+            refreshable { await action() }
+        } else {
+            self
+        }
     }
 }
 
@@ -618,11 +700,7 @@ private struct SubscriptionListView: View {
                     .font(.subheadline).foregroundStyle(SSMStyle.primary)
             }
             Spacer()
-            Button { model.reload() } label: {
-                Image(systemName: "arrow.clockwise").font(.title3.weight(.semibold))
-                    .foregroundStyle(Color(uiColor: .secondaryLabel)).frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("一覧を更新")
+            SharedRefreshButton()
         }
     }
 
@@ -708,6 +786,9 @@ private struct SubscriptionListView: View {
         .scrollContentBackground(.hidden)
         .background(SSMStyle.background)
         .contentMargins(.bottom, 88, for: .scrollContent)
+        .sharedRefreshable(enabled: model.sharingWorkspaceID != nil) {
+            await model.refreshSharedData()
+        }
     }
 
     private var emptyState: some View {
@@ -1240,96 +1321,123 @@ private struct SummaryView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            Group {
-                if model.subscriptions.isEmpty {
-                    Text("サブスクリプションはありません")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(SSMStyle.ink)
-                        .multilineTextAlignment(.center)
+            VStack(spacing: 0) {
+                summaryHeader
+                    .padding(.horizontal, 18)
+                    .padding(.top, 8)
+
+                Group {
+                    if model.subscriptions.isEmpty {
+                        ScrollView {
+                            Text("サブスクリプションはありません")
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(SSMStyle.ink)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity, minHeight: 300)
+                        }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(SSMStyle.background)
-                } else if let snapshot {
-                    ScrollView {
-                        VStack(spacing: 18) {
-                            HStack {
-                                Text("サマリー").font(.largeTitle.bold()).foregroundStyle(SSMStyle.ink)
-                                Spacer()
-                            }
-                            SummaryDonutChart(
-                                segments: rootChartSegments(snapshot),
-                                selectedSegmentID: isOtherSelected ? "other" : nil,
-                                centerTitle: isOtherSelected ? "その他" : nil,
-                                centerAmount: formattedAmount(isOtherSelected ? otherTotal(snapshot) : snapshot.totalYen, period: period),
-                                centerAccessibilityLabel: "\(period.title)合計、\(formattedAmount(isOtherSelected ? otherTotal(snapshot) : snapshot.totalYen, period: period))",
-                                centerActionHint: "タップで月/年を切り替え",
-                                onCenterTap: togglePeriod,
-                                onSegmentTap: { segment in
-                                    if segment.id == "other" {
-                                        isOtherSelected.toggle()
-                                    } else if let category = snapshot.categories.first(where: { $0.id == segment.id }) {
-                                        isOtherSelected = false
-                                        path.append(category)
-                                    }
-                                }
-                            )
-                            Text("タップで月/年を切り替え")
-                                .font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
-                            if snapshot.exceedsDisplayLimit {
-                                Text("合計が表示上限を超えています")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
-                            VStack(spacing: 8) {
-                                ForEach(snapshot.categories) { row in
-                                    NavigationLink(value: row) {
-                                        HStack(spacing: 12) {
-                                            Circle().fill(categoryColor(row)).frame(width: 14, height: 14).accessibilityHidden(true)
-                                            Text(row.name).font(.body).foregroundStyle(SSMStyle.ink)
-                                            Spacer(minLength: 8)
-                                            Text("\(row.amountYen.formatted(.number.grouping(.automatic)))円/\(period == .monthly ? "月" : "年")")
-                                                .font(.headline.monospacedDigit()).foregroundStyle(SSMStyle.ink)
+                        .sharedRefreshable(enabled: model.sharingWorkspaceID != nil) {
+                            await model.refreshSharedData()
+                        }
+                    } else if let snapshot {
+                        ScrollView {
+                            VStack(spacing: 18) {
+                                SummaryDonutChart(
+                                    segments: rootChartSegments(snapshot),
+                                    selectedSegmentID: isOtherSelected ? "other" : nil,
+                                    centerTitle: isOtherSelected ? "その他" : nil,
+                                    centerAmount: formattedAmount(isOtherSelected ? otherTotal(snapshot) : snapshot.totalYen, period: period),
+                                    centerAccessibilityLabel: "\(period.title)合計、\(formattedAmount(isOtherSelected ? otherTotal(snapshot) : snapshot.totalYen, period: period))",
+                                    centerActionHint: "タップで月/年を切り替え",
+                                    onCenterTap: togglePeriod,
+                                    onSegmentTap: { segment in
+                                        if segment.id == "other" {
+                                            isOtherSelected.toggle()
+                                        } else if let category = snapshot.categories.first(where: { $0.id == segment.id }) {
+                                            isOtherSelected = false
+                                            path.append(category)
                                         }
-                                        .padding(.horizontal, 16).padding(.vertical, 17)
-                                        .background(isOtherSelected && otherCategoryIDs(snapshot).contains(row.id) ? SSMStyle.selectedTab : SSMStyle.surface, in: RoundedRectangle(cornerRadius: 18))
-                                        .overlay {
-                                            if isOtherSelected && otherCategoryIDs(snapshot).contains(row.id) {
-                                                RoundedRectangle(cornerRadius: 18).stroke(SSMStyle.primary, lineWidth: 2)
+                                    }
+                                )
+                                Text("タップで月/年を切り替え")
+                                    .font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
+                                if snapshot.exceedsDisplayLimit {
+                                    Text("合計が表示上限を超えています")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
+                                VStack(spacing: 8) {
+                                    ForEach(snapshot.categories) { row in
+                                        NavigationLink(value: row) {
+                                            HStack(spacing: 12) {
+                                                Circle().fill(categoryColor(row)).frame(width: 14, height: 14).accessibilityHidden(true)
+                                                Text(row.name).font(.body).foregroundStyle(SSMStyle.ink)
+                                                Spacer(minLength: 8)
+                                                Text("\(row.amountYen.formatted(.number.grouping(.automatic)))円/\(period == .monthly ? "月" : "年")")
+                                                    .font(.headline.monospacedDigit()).foregroundStyle(SSMStyle.ink)
                                             }
+                                            .padding(.horizontal, 16).padding(.vertical, 17)
+                                            .background(isOtherSelected && otherCategoryIDs(snapshot).contains(row.id) ? SSMStyle.selectedTab : SSMStyle.surface, in: RoundedRectangle(cornerRadius: 18))
+                                            .overlay {
+                                                if isOtherSelected && otherCategoryIDs(snapshot).contains(row.id) {
+                                                    RoundedRectangle(cornerRadius: 18).stroke(SSMStyle.primary, lineWidth: 2)
+                                                }
+                                            }
+                                            .shadow(color: .black.opacity(0.12), radius: 3, y: 2)
                                         }
-                                        .shadow(color: .black.opacity(0.12), radius: 3, y: 2)
+                                        .buttonStyle(.plain)
                                     }
-                                    .buttonStyle(.plain)
                                 }
                             }
+                            .padding(.horizontal, 18)
+                            .padding(.top, 8)
+                            .padding(.bottom, 96)
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.top, 8)
-                        .padding(.bottom, 96)
-                    }
-                    .background(SSMStyle.background)
-                    .overlay(alignment: .bottomTrailing) {
-                        Button { showingNewSubscription = true } label: {
-                            Image(systemName: "plus")
-                                .font(.title2.weight(.medium))
-                                .foregroundStyle(SSMStyle.onPrimaryContainer)
-                                .frame(width: 60, height: 60)
-                                .background(SSMStyle.primaryContainer, in: Circle())
-                                .shadow(color: .black.opacity(0.16), radius: 6, y: 3)
+                        .sharedRefreshable(enabled: model.sharingWorkspaceID != nil) {
+                            await model.refreshSharedData()
                         }
-                        .accessibilityLabel("サブスクリプションを追加")
-                        .disabled(model.subscriptions.count >= 1_000)
-                        .padding(.trailing, 20)
-                        .padding(.bottom, 20)
+                        .overlay(alignment: .bottomTrailing) {
+                            Button { showingNewSubscription = true } label: {
+                                Image(systemName: "plus")
+                                    .font(.title2.weight(.medium))
+                                    .foregroundStyle(SSMStyle.onPrimaryContainer)
+                                    .frame(width: 60, height: 60)
+                                    .background(SSMStyle.primaryContainer, in: Circle())
+                                    .shadow(color: .black.opacity(0.16), radius: 6, y: 3)
+                            }
+                            .accessibilityLabel("サブスクリプションを追加")
+                            .disabled(model.subscriptions.count >= 1_000)
+                            .padding(.trailing, 20)
+                            .padding(.bottom, 20)
+                        }
+                    } else {
+                        ScrollView {
+                            ContentUnavailableView("集計を計算できません", systemImage: "exclamationmark.triangle", description: Text("保存データを確認して再試行してください。"))
+                                .frame(maxWidth: .infinity, minHeight: 300)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .sharedRefreshable(enabled: model.sharingWorkspaceID != nil) {
+                            await model.refreshSharedData()
+                        }
                     }
-                    .navigationDestination(for: SummaryCategory.self) { row in
-                        SummaryCategoryDetailView(row: row, period: $period)
-                    }
-                } else {
-                    ContentUnavailableView("集計を計算できません", systemImage: "exclamationmark.triangle", description: Text("保存データを確認して再試行してください。"))
                 }
             }
+            .background(SSMStyle.background)
             .toolbar(.hidden, for: .navigationBar)
             .onAppear { model.reload() }
+            .onChange(of: model.subscriptions) { _, _ in reconcileSummaryPath() }
+            .onChange(of: model.categories) { _, _ in reconcileSummaryPath() }
             .sheet(isPresented: $showingNewSubscription) { NewSubscriptionSheet() }
+            .navigationDestination(for: SummaryCategory.self) { row in
+                SummaryCategoryDetailView(row: row, period: $period)
+            }
+        }
+    }
+
+    private var summaryHeader: some View {
+        HStack {
+            Text("サマリー").font(.largeTitle.bold()).foregroundStyle(SSMStyle.ink)
+            Spacer()
+            SharedRefreshButton()
         }
     }
 
@@ -1344,6 +1452,17 @@ private struct SummaryView: View {
 
     private func togglePeriod() {
         period = period == .monthly ? .annual : .monthly
+    }
+
+    private func reconcileSummaryPath() {
+        guard let selected = path.last else { return }
+        guard let current = snapshot?.categories.first(where: { $0.id == selected.id }) else {
+            path.removeAll()
+            return
+        }
+        if current != selected {
+            path = [current]
+        }
     }
 
     private func rootChartSegments(_ snapshot: SummarySnapshot) -> [SummaryDonutSegment] {
@@ -1988,19 +2107,35 @@ private struct SharingView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if model.sharingWorkspaceID == nil {
-                    localOnlyContent
-                } else {
-                    List {
-                        sharedWorkspaceSection
+            VStack(spacing: 0) {
+                HStack {
+                    Text("共有")
+                        .font(.largeTitle.bold())
+                        .foregroundStyle(SSMStyle.ink)
+                    Spacer()
+                    SharedRefreshButton()
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+
+                Group {
+                    if model.sharingWorkspaceID == nil {
+                        localOnlyContent
+                    } else {
+                        List {
+                            sharedWorkspaceSection
+                        }
+                        .listStyle(.insetGrouped)
+                        .scrollContentBackground(.hidden)
+                        .background(SSMStyle.background)
+                        .sharedRefreshable(enabled: true) {
+                            await model.refreshSharedData()
+                        }
                     }
-                    .listStyle(.insetGrouped)
-                    .scrollContentBackground(.hidden)
-                    .background(SSMStyle.background)
                 }
             }
-            .navigationTitle("共有")
+            .background(SSMStyle.background)
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear { model.reload() }
             .sheet(isPresented: $showingInvitationSheet) { InvitationIssuanceSheet() }
             .sheet(item: $memberToEdit) { MemberLabelSheet(member: $0) }
