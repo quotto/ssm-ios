@@ -641,17 +641,24 @@ private struct SubscriptionListView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                listHeader
-                searchField
-                filterControls
-                listContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    listHeader
+                    searchField
+                    filterControls
+                    listContent
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 92)
+                .frame(maxWidth: .infinity, minHeight: 1, alignment: .top)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
+            .scrollDismissesKeyboard(.interactively)
+            .scrollBounceBehavior(.always)
             .background(SSMStyle.background)
+            .sharedRefreshable(enabled: model.sharingWorkspaceID != nil) {
+                await model.refreshSharedData()
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
             .overlay(alignment: .bottomTrailing) {
@@ -750,19 +757,15 @@ private struct SubscriptionListView: View {
 
     @ViewBuilder
     private var listContent: some View {
-        List {
-            if model.subscriptions.isEmpty {
-                emptyState
-                    .frame(maxWidth: .infinity, minHeight: 150)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-            } else if visibleSubscriptions.isEmpty {
-                ContentUnavailableView("該当する登録はありません", systemImage: "magnifyingglass", description: Text("検索語や絞り込み条件を変更してください。"))
-                    .frame(maxWidth: .infinity, minHeight: 220)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-            } else {
+        if model.subscriptions.isEmpty {
+            emptyState
+                .frame(maxWidth: .infinity, minHeight: 150)
+                .padding(.horizontal, 20)
+        } else if visibleSubscriptions.isEmpty {
+            ContentUnavailableView("該当する登録はありません", systemImage: "magnifyingglass", description: Text("検索語や絞り込み条件を変更してください。"))
+                .frame(maxWidth: .infinity, minHeight: 220)
+        } else {
+            LazyVStack(spacing: 9) {
                 ForEach(visibleSubscriptions) { subscription in
                     SubscriptionSwipeRow(
                         onSelect: { subscriptionToEdit = subscription },
@@ -776,18 +779,8 @@ private struct SubscriptionListView: View {
                         Button("削除", systemImage: "trash", role: .destructive) { subscriptionToDelete = subscription }
                     }
                     .accessibilityHint("登録内容を編集します。長押しすると削除できます")
-                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 9, trailing: 0))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
                 }
             }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(SSMStyle.background)
-        .contentMargins(.bottom, 88, for: .scrollContent)
-        .sharedRefreshable(enabled: model.sharingWorkspaceID != nil) {
-            await model.refreshSharedData()
         }
     }
 
