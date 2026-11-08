@@ -16,6 +16,7 @@
 		A10000000000000000000007 /* LocalStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* LocalStore.swift */; };
 		A10000000000000000000008 /* LocalStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* LocalStoreTests.swift */; };
 		A10000000000000000000009 /* Resources/SubscriptionStore.xcdatamodeld in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* Resources/SubscriptionStore.xcdatamodeld */; };
+		A10000000000000000000035 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* Assets.xcassets */; };
 		A10000000000000000000014 /* PresetAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* PresetAPIClient.swift */; };
 		A10000000000000000000015 /* PresetAPIClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* PresetAPIClientTests.swift */; };
 		A10000000000000000000016 /* PresetSynchronizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* PresetSynchronizer.swift */; };
@@ -37,7 +38,6 @@
 		A10000000000000000000032 /* SharingExitCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000031 /* SharingExitCoordinatorTests.swift */; };
 		A10000000000000000000033 /* SharingIdentityCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000032 /* SharingIdentityCoordinator.swift */; };
 		A10000000000000000000034 /* SharingIdentityCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000033 /* SharingIdentityCoordinatorTests.swift */; };
-		A10000000000000000000035 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* Assets.xcassets */; };
 		AF0000000000000000000001 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = AF0000000000000000000002 /* FirebaseAuth */; };
 		AF0000000000000000000003 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF0000000000000000000004 /* FirebaseCore */; };
 		AF0000000000000000000007 /* FirebaseAnonymousAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000008 /* FirebaseAnonymousAuth.swift */; };
@@ -92,9 +92,11 @@
 		A20000000000000000000007 /* Staging.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Staging.xcconfig; sourceTree = "<group>"; };
 		A20000000000000000000008 /* Production.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Production.xcconfig; sourceTree = "<group>"; };
 		A20000000000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A20000000000000000000034 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		A20000000000000000000010 /* LocalStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStore.swift; sourceTree = "<group>"; };
 		A20000000000000000000011 /* LocalStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStoreTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000012 /* Resources/SubscriptionStore.xcdatamodeld */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = Resources/SubscriptionStore.xcdatamodeld; sourceTree = "<group>"; };
+		A20000000000000000000035 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000000000000000000013 /* PresetAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetAPIClient.swift; sourceTree = "<group>"; };
 		A20000000000000000000014 /* PresetAPIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetAPIClientTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000015 /* PresetSynchronizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetSynchronizer.swift; sourceTree = "<group>"; };
@@ -116,8 +118,6 @@
 		A20000000000000000000031 /* SharingExitCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingExitCoordinatorTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000032 /* SharingIdentityCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingIdentityCoordinator.swift; sourceTree = "<group>"; };
 		A20000000000000000000033 /* SharingIdentityCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingIdentityCoordinatorTests.swift; sourceTree = "<group>"; };
-		A20000000000000000000034 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
-		A20000000000000000000035 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AF0000000000000000000008 /* FirebaseAnonymousAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseAnonymousAuth.swift; sourceTree = "<group>"; };
 		AF0000000000000000000009 /* Staging.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Staging.entitlements; sourceTree = "<group>"; };
 		AF0000000000000000000010 /* Production.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Production.entitlements; sourceTree = "<group>"; };
@@ -355,19 +355,19 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		A10000000000000000000013 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				A10000000000000000000009 /* Resources/SubscriptionStore.xcdatamodeld in Resources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		A10000000000000000000036 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000035 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000013 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000009 /* Resources/SubscriptionStore.xcdatamodeld in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
