@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$(git rev-parse --show-toplevel)/.codex/hooks/stop_lint.sh\"",
+            "timeout": 300,
+            "statusMessage": "Checking changed Swift files with SwiftLint"
+          }
+        ]
+      }
+    ]
+  }
+}
