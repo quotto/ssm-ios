@@ -1,0 +1,21 @@
+# テスト仕様ID: 00070
+appId: com.simplesubscriptionmanager
+name: "00070 キーボード表示中の保存操作"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00070
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn: サブスクリプションを追加
+- tapOn: サービス名
+- inputText: E2Eキーボード
+- assertVisible: 保存
+- assertNotVisible: サマリー
+- tapOn: 課金額（円）
+- inputText: 100
+- assertVisible:
+    text: 保存
+    enabled: true
+- tapOn: 保存
+- assertVisible: E2Eキーボード

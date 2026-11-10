@@ -1,0 +1,29 @@
+# テスト仕様ID: 00002
+# 登録画面からカテゴリを作成し、作成したカテゴリ名が表示された状態で登録を保存できる
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00002
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_add_subscription
+- tapOn:
+    id: e2e_service_name
+- inputText: 編集起点サービス
+- tapOn:
+    id: e2e_amount
+- inputText: '100'
+- tapOn:
+    id: e2e_category_picker
+- tapOn: 新規作成
+- tapOn:
+    id: e2e_category_name
+- inputText: 編集起点カテゴリ
+- tapOn:
+    id: e2e_save_category
+- assertVisible: 編集起点カテゴリ
+- tapOn:
+    id: e2e_save_subscription
+- assertVisible: 編集起点サービス

@@ -1,0 +1,20 @@
+# テスト仕様ID: 00113
+appId: com.simplesubscriptionmanager
+name: "00113 サマリーの登録選択と解除"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00113
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn: サマリー
+- tapOn: 動画配信
+- assertVisible: E2E動画A
+- tapOn:
+    id: e2e_summary_item_unselected_E2E動画A
+- assertVisible:
+    id: e2e_summary_item_selected_E2E動画A
+- tapOn:
+    id: e2e_summary_item_selected_E2E動画A
+- assertVisible:
+    id: e2e_summary_item_unselected_E2E動画A

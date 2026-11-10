@@ -1,0 +1,17 @@
+# テスト仕様ID: 00025
+# 既存登録のカテゴリが候補一覧にない状態でサービス名を編集すると、保存ボタンが無効になる
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00025
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- assertVisible: 旧カテゴリ
+- tapOn:
+    id: e2e_service_name
+- eraseText
+- inputText: 更新後
+- assertVisible:
+    id: e2e_save_subscription
+    enabled: false

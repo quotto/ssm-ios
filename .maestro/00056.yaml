@@ -1,0 +1,25 @@
+# テスト仕様ID: 00056
+# 米ドルで12.34を入力後に円へ切り替えると、金額エラーが表示され保存ボタンが無効になる
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00056
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_add_subscription
+- tapOn: 通貨
+- tapOn: 米ドル（USD）
+- tapOn:
+    id: e2e_service_name
+- inputText: ドル登録
+- tapOn:
+    id: e2e_amount
+- inputText: '12.34'
+- tapOn: 通貨
+- tapOn: 日本円（JPY）
+- assertVisible: 金額は整数で入力してください
+- assertVisible:
+    id: e2e_save_subscription
+    enabled: false

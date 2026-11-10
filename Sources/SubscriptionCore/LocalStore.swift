@@ -80,6 +80,7 @@ public final class LocalStore: @unchecked Sendable {
             container.persistentStoreDescriptions = [description]
         } else if let storeURL {
             try fileManager.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Self.excludeFromBackup(storeURL.deletingLastPathComponent())
             persistentStoreURL = storeURL
             let description = NSPersistentStoreDescription(url: storeURL)
             description.shouldMigrateStoreAutomatically = true

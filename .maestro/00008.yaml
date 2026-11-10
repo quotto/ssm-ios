@@ -1,0 +1,17 @@
+# テスト仕様ID: 00008
+# 共有画面のプライバシーポリシーリンクから設定済みの文書を外部ブラウザーで開き、共有画面へ戻れる
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00008
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_tab_sharing
+- assertVisible: プライバシーポリシー
+- tapOn: プライバシーポリシー
+- assertVisible: プライバシーポリシー
+- launchApp:
+    stopApp: false
+- assertVisible: 共有を開始

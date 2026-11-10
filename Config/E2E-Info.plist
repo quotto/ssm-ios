@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>APP_ENV</key><string>$(APP_ENV)</string>
+	<key>API_BASE_URL</key><string>$(API_BASE_URL)</string>
+	<key>INVITE_BASE_URL</key><string>$(INVITE_BASE_URL)</string>
+	<key>TERMS_URL</key><string>$(TERMS_URL)</string>
+	<key>PRIVACY_URL</key><string>$(PRIVACY_URL)</string>
+	<key>FIREBASE_PROJECT_ID</key><string>$(FIREBASE_PROJECT_ID)</string>
+	<key>CFBundleDevelopmentRegion</key><string>ja</string>
+	<key>CFBundleDisplayName</key><string>シンプルサブスク管理</string>
+	<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key><string>com.simplesubscriptionmanager.e2e</string>
+			<key>CFBundleURLSchemes</key><array><string>ssm-e2e</string></array>
+		</dict>
+	</array>
+	<key>LSApplicationCategoryType</key><string>public.app-category.finance</string>
+	<key>LSRequiresIPhoneOS</key><true/>
+	<key>UILaunchScreen</key><dict/>
+	<key>MinimumOSVersion</key><string>$(IPHONEOS_DEPLOYMENT_TARGET)</string>
+</dict>
+</plist>

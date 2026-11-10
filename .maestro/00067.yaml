@@ -1,0 +1,31 @@
+# テスト仕様ID: 00067
+# 登録画面でサービス名・金額・カテゴリ・支払周期・通貨を設定し、端末回転で画面を再描画しても各値が残る
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00067
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_add_subscription
+- tapOn:
+    id: e2e_service_name
+- inputText: 入力保持
+- tapOn:
+    id: e2e_amount
+- inputText: '12.34'
+- tapOn: 通貨
+- tapOn: 米ドル（USD）
+- tapOn: 請求サイクル
+- tapOn: 年額
+- tapOn:
+    id: e2e_category_picker
+- tapOn: 動画配信
+- setOrientation: LANDSCAPE_LEFT
+- setOrientation: PORTRAIT
+- assertVisible: 入力保持
+- assertVisible: '12.34'
+- assertVisible: 米ドル（USD）
+- assertVisible: 年額
+- assertVisible: 動画配信

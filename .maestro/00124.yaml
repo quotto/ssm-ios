@@ -1,0 +1,18 @@
+# テスト仕様ID: 00124
+appId: com.simplesubscriptionmanager
+name: "00124 不正な金額のライブ通知"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00124
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn: サブスクリプションを追加
+- tapOn: サービス名
+- inputText: E2E入力検証
+- tapOn: 課金額（円）
+- inputText: 1.5
+- assertVisible: 金額は円単位の整数で入力してください
+- assertVisible:
+    text: 保存
+    enabled: false

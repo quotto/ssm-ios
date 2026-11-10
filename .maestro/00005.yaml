@@ -1,0 +1,62 @@
+# テスト仕様ID: 00005
+# 登録、検索、削除、集計の確認、換算レート設定を一連の操作で行える
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00005
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_add_subscription
+- tapOn:
+    id: e2e_service_name
+- inputText: E2Eサービス
+- tapOn:
+    id: e2e_amount
+- inputText: '1200'
+- tapOn:
+    id: e2e_save_subscription
+- assertVisible: E2Eサービス
+- tapOn: E2Eサービス
+- tapOn:
+    id: e2e_service_name
+- eraseText
+- inputText: E2E更新
+- tapOn:
+    id: e2e_save_subscription
+- assertVisible: E2E更新
+- tapOn: E2E更新
+- tapOn: ステータス
+- assertVisible: 現在無効
+- tapOn:
+    id: e2e_save_subscription
+- assertNotVisible: E2E更新
+- tapOn: 無効も表示
+- assertVisible: E2E更新
+- tapOn:
+    id: e2e_search
+- inputText: E2E更新
+- assertVisible: E2E更新
+- tapOn:
+    id: e2e_tab_summary
+- assertVisible: サマリー
+- assertVisible: ".*0円.*"
+- tapOn:
+    id: e2e_tab_settings
+- assertVisible: 為替設定
+- tapOn:
+    id: e2e_rate
+- eraseText
+- inputText: "150"
+- tapOn: 保存
+- assertVisible: 保存しました。
+- tapOn: 閉じる
+- tapOn:
+    id: e2e_tab_list
+- swipe:
+    from: {text: E2E更新}
+    direction: RIGHT
+- assertVisible: ".*削除しますか？.*"
+- tapOn: 削除
+- assertNotVisible: E2E更新

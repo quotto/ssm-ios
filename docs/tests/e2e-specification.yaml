@@ -1,0 +1,150 @@
+# iOS画面・UIのMaestro E2E仕様。IDはAndroid参照仕様と対応させる。
+# 画面IDは docs/page-specification.md の IOS-* を使用する。
+# 00006はE2E専用画面に実際のファイル属性と.log件数を表示して検査する。
+- id: "00001"
+  case: カテゴリを追加して登録に割り当て、カテゴリの編集・削除が登録カードへ反映される
+  displayFlows: [IOS-05, IOS-06, IOS-05, IOS-01, IOS-03, IOS-01, IOS-05, IOS-06, IOS-05, IOS-01, IOS-05, IOS-01]
+- id: "00002"
+  case: 登録画面からカテゴリを作成し、作成したカテゴリ名が表示された状態で登録を保存できる
+  displayFlows: [IOS-01, IOS-03, IOS-06, IOS-03, IOS-01]
+- id: "00003"
+  case: 登録画面からのカテゴリ作成を取り消しても、入力中の登録内容が保持される
+  displayFlows: [IOS-01, IOS-03, IOS-06, IOS-03]
+- id: "00004"
+  case: プリセット選択後に手動選択したカテゴリが、カテゴリ作成画面への往復後も保持される
+  displayFlows: [IOS-01, IOS-03, IOS-04, IOS-03, IOS-06, IOS-03]
+- id: "00005"
+  case: 登録、検索、削除、集計の確認、換算レート設定を一連の操作で行える
+  displayFlows: [IOS-01, IOS-03, IOS-01, IOS-02, IOS-11, IOS-01]
+- id: "00006"
+  case: アプリの自動バックアップ設定が無効で、永続ログファイルが生成されない
+  displayFlows: []
+- id: "00007"
+  case: 共有画面の利用規約リンクから設定済みの文書を外部ブラウザーで開き、共有画面へ戻れる
+  displayFlows: [IOS-07]
+- id: "00008"
+  case: 共有画面のプライバシーポリシーリンクから設定済みの文書を外部ブラウザーで開き、共有画面へ戻れる
+  displayFlows: [IOS-07]
+- id: "00011"
+  case: 既存登録のカテゴリを明示的に解除して保存できる
+  displayFlows: [IOS-03]
+- id: "00020"
+  case: カテゴリの読込エラーを解消すると、プリセットの「動画配信」が登録画面で選択される
+  displayFlows: [IOS-03]
+- id: "00024"
+  case: カテゴリ候補の読込エラー時、登録画面にエラーと「再試行」が表示される
+  displayFlows: [IOS-03]
+- id: "00025"
+  case: 既存登録のカテゴリが候補一覧にない状態でサービス名を編集すると、保存ボタンが無効になる
+  displayFlows: [IOS-03]
+- id: "00029"
+  case: カテゴリ編集の競合時に入力を保持し、最新版を確認できる
+  displayFlows: [IOS-06]
+- id: "00030"
+  case: 編集中のカテゴリが既に削除されている状態で保存すると、削除競合として扱われる
+  displayFlows: [IOS-06]
+- id: "00031"
+  case: 重複カテゴリ名を拒否し、選択した色で新規カテゴリを保存できる
+  displayFlows: [IOS-06]
+- id: "00040"
+  case: VoiceOverの削除操作で通常と同じ確認ダイアログが開く
+  displayFlows: [IOS-01]
+- id: "00042"
+  case: 一覧のカテゴリ複数選択・カテゴリなし・すべて解除が動作する
+  displayFlows: [IOS-01]
+- id: "00044"
+  case: サマリーを年額に切り替えて端末回転で画面を再描画し、一覧で検索語と無効表示を設定して再描画しても各条件が残る
+  displayFlows: [IOS-02, IOS-01]
+- id: "00047"
+  case: 右スワイプの削除確認を取り消せ、明示的な確認後に削除される
+  displayFlows: [IOS-01]
+- id: "00048"
+  case: 削除を確定して処理が完了するまで確認ボタンが無効になり、完了後に登録が一覧から消える
+  displayFlows: [IOS-01]
+- id: "00049"
+  case: 削除失敗時に固定メッセージを表示し、登録を保持する
+  displayFlows: [IOS-01]
+- id: "00050"
+  case: 一覧で削除を確定した処理中にアプリを再起動し、同じ登録を再度削除すると一覧から消える
+  displayFlows: [IOS-01]
+- id: "00051"
+  case: 削除確認を開いたとき、VoiceOverの初期フォーカスがキャンセルに当たる
+  displayFlows: [IOS-01]
+- id: "00052"
+  case: 新規登録の入力検証を行い、保存後に一覧へ戻る
+  displayFlows: [IOS-01, IOS-03, IOS-01]
+- id: "00056"
+  case: 米ドルで12.34を入力後に円へ切り替えると、金額エラーが表示され保存ボタンが無効になる
+  displayFlows: [IOS-01, IOS-03]
+- id: "00057"
+  case: 米ドル金額1,000,000.01はエラーになり、1,000,000.00へ直すと保存できる
+  displayFlows: [IOS-01, IOS-03, IOS-01]
+- id: "00060"
+  case: 一覧で開いた登録が編集中に削除されると「対象の登録が見つかりません」を表示し、保存操作を出さない
+  displayFlows: [IOS-01, IOS-03]
+- id: "00061"
+  case: 新規登録の保存失敗時に入力を保持しエラーを表示する
+  displayFlows: [IOS-01, IOS-03]
+- id: "00062"
+  case: 編集保存失敗時に固定メッセージを表示する
+  displayFlows: [IOS-01, IOS-03]
+- id: "00063"
+  case: 新規登録の保存処理中にアプリを再起動し、再度入力して保存すると一覧へ戻る
+  displayFlows: [IOS-01, IOS-03, IOS-01, IOS-03, IOS-01]
+- id: "00066"
+  case: 有効登録を無効に変更すると一覧の状態に反映される
+  displayFlows: [IOS-01, IOS-03, IOS-01]
+- id: "00067"
+  case: 登録画面でサービス名・金額・カテゴリ・支払周期・通貨を設定し、端末回転で画面を再描画しても各値が残る
+  displayFlows: [IOS-01, IOS-03]
+- id: "00068"
+  case: 文字サイズ200%で登録画面を開くと、金額欄と保存ボタンが表示され、支払周期が通貨の下に配置される
+  displayFlows: [IOS-01, IOS-03]
+- id: "00070"
+  case: キーボード表示中も登録画面の保存ボタンに到達でき、下部タブは隠れる
+  displayFlows: [IOS-01, IOS-03]
+- id: "00073"
+  case: カテゴリ読込失敗を折りたたみ状態で表示し再試行できる
+  displayFlows: [IOS-01]
+- id: "00074"
+  case: カテゴリ再読込の失敗後も選択件数を保持し未取得のカテゴリ名を表示しない
+  displayFlows: [IOS-01]
+- id: "00075"
+  case: 削除されたカテゴリIDを絞り込みから外し「カテゴリなし」を選択しない
+  displayFlows: [IOS-01]
+- id: "00089"
+  case: 不正な換算レートを入力するとエラーを示し、設定画面に留まる
+  displayFlows: [IOS-01, IOS-11]
+- id: "00091"
+  case: 換算レート変更が登録額を書き換えずに一覧とサマリーを再計算する
+  displayFlows: [IOS-01, IOS-11, IOS-02, IOS-01]
+- id: "00093"
+  case: 換算レート保存失敗時に入力と固定エラー文言を保持し、内部詳細を表示しない
+  displayFlows: [IOS-01, IOS-11]
+- id: "00096"
+  case: 換算レート保存中は重複要求を防ぎ、完了後にメインへ戻る
+  displayFlows: [IOS-01, IOS-11, IOS-01]
+- id: "00113"
+  case: サマリーのカテゴリ詳細で登録を選択・解除できる
+  displayFlows: [IOS-02]
+- id: "00117"
+  case: 有効な登録がない場合は0円の空チャートを表示し、0円の有効登録は集計対象として表示する
+  displayFlows: [IOS-02]
+- id: "00121"
+  case: サマリー読込中は読込表示を出し、読込完了後の未登録画面では読込表示を消して追加ボタンを表示する
+  displayFlows: [IOS-02]
+- id: "00124"
+  case: 不正な金額入力をライブリージョンで通知する
+  displayFlows: [IOS-01, IOS-03]
+- id: "00133"
+  case: 88文字のサービス名を持つ一覧カードで、読み上げ用の説明に全文が含まれる
+  displayFlows: [IOS-01]
+- id: "00134"
+  case: 100文字のカテゴリ名を持つ一覧カードで、金額表示がカード内に収まりカテゴリ名と重ならない
+  displayFlows: [IOS-01]
+- id: "00136"
+  case: 共有開始に同意して共有を作成し、共有データを削除すると共有開始画面に戻る
+  displayFlows: [IOS-07, IOS-08, IOS-07]
+- id: "00137"
+  case: プリセットで1passwordのFamilies（年額）を検索・選択し、53.88米ドルの年額登録を保存できる
+  displayFlows: [IOS-01, IOS-03, IOS-04, IOS-03, IOS-01]

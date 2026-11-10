@@ -1,0 +1,19 @@
+# テスト仕様ID: 00093
+appId: com.simplesubscriptionmanager
+name: "00093 換算レート保存失敗時の入力保持"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00093
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn: 設定
+- tapOn:
+    id: e2e_rate
+- eraseText
+- inputText: "200"
+- tapOn: 保存
+- assertVisible: 保存データを読み込めませんでした
+- assertNotVisible: SQLite
+- tapOn: 閉じる
+- assertVisible: "200"

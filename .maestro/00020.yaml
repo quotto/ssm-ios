@@ -1,0 +1,12 @@
+# テスト仕様ID: 00020
+# カテゴリの読込エラーを解消すると、プリセットの「動画配信」が登録画面で選択される
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00020
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- assertVisible: カテゴリの読み込みに失敗しました
+- tapOn: 再試行
+- assertVisible: 動画配信

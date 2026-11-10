@@ -1,0 +1,22 @@
+# テスト仕様ID: 00047
+# 右スワイプの削除確認を取り消せ、明示的な確認後に削除される
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00047
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- swipe:
+    from:
+      text: 削除対象
+    direction: RIGHT
+- assertVisible: 削除しますか？
+- tapOn: キャンセル
+- assertVisible: 削除対象
+- swipe:
+    from:
+      text: 削除対象
+    direction: RIGHT
+- tapOn: 削除
+- assertNotVisible: 削除対象

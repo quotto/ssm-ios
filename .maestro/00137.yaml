@@ -1,0 +1,20 @@
+# テスト仕様ID: 00137
+appId: com.simplesubscriptionmanager
+name: "00137 1Password Families 年額プリセット"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00137
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn: サブスクリプションを追加
+- tapOn: プリセットから選択
+- tapOn: サービス・プラン・カテゴリ
+- inputText: 1password
+- assertVisible: Families
+- tapOn: Families
+- assertVisible: 1password（Families）
+- assertVisible: 課金額（USD）
+- assertVisible: "53.88"
+- tapOn: 保存
+- assertVisible: 1password（Families）

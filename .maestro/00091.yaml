@@ -1,0 +1,24 @@
+# テスト仕様ID: 00091
+appId: com.simplesubscriptionmanager
+name: "00091 換算レート変更による再計算"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00091
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- assertVisible: E2Eドル
+- assertVisible: 1,600円/月
+- tapOn: 設定
+- tapOn:
+    id: e2e_rate
+- eraseText
+- inputText: "200"
+- tapOn: 保存
+- assertVisible: 保存しました。
+- tapOn: 閉じる
+- tapOn: 一覧
+- assertVisible: E2Eドル
+- assertVisible: 2,000円/月
+- tapOn: サマリー
+- assertVisible: 2,000円/月

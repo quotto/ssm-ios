@@ -1,0 +1,24 @@
+# テスト仕様ID: 00003
+# 登録画面からのカテゴリ作成を取り消しても、入力中の登録内容が保持される
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00003
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_add_subscription
+- tapOn:
+    id: e2e_service_name
+- inputText: キャンセル保持サービス
+- tapOn:
+    id: e2e_amount
+- inputText: '250'
+- tapOn:
+    id: e2e_category_picker
+- tapOn: 新規作成
+- assertVisible: カテゴリを追加
+- tapOn: キャンセル
+- assertVisible: キャンセル保持サービス
+- assertVisible: '250'

@@ -1,0 +1,18 @@
+# テスト仕様ID: 00066
+# 有効登録を無効に変更すると一覧の状態に反映される
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00066
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn: 有効サービス
+- assertVisible: 現在有効
+- tapOn: ステータス
+- assertVisible: 現在無効
+- tapOn:
+    id: e2e_save_subscription
+- assertNotVisible: 有効サービス
+- tapOn: 無効も表示
+- assertVisible: 無効

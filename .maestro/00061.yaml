@@ -1,0 +1,21 @@
+# テスト仕様ID: 00061
+# 新規登録の保存失敗時に入力を保持しエラーを表示する
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00061
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_add_subscription
+- tapOn:
+    id: e2e_service_name
+- inputText: 保存失敗
+- tapOn:
+    id: e2e_amount
+- inputText: '100'
+- tapOn:
+    id: e2e_save_subscription
+- assertVisible: 保存できませんでした
+- assertVisible: 保存失敗

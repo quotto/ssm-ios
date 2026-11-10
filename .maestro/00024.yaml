@@ -1,0 +1,15 @@
+# テスト仕様ID: 00024
+# カテゴリ候補の読込エラー時、登録画面にエラーと「再試行」が表示される
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00024
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- assertVisible: カテゴリの読み込みに失敗しました
+- assertVisible: 再試行
+- tapOn:
+    id: e2e_service_name
+- inputText: 編集中も入力可能
+- assertVisible: 編集中も入力可能
