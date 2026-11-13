@@ -3,6 +3,7 @@ import UIKit
 import Charts
 import CoreImage.CIFilterBuiltins
 import SubscriptionCore
+import LicenseList
 
 @main
 struct SimpleSubscriptionManagerApp: App {
@@ -44,12 +45,15 @@ private final class AppModel: ObservableObject {
     @Published private(set) var invitationHasLocalChanges = false
     @Published private(set) var sharingRuntimeReady = false
     @Published private(set) var sharingAvailabilityMessage: String?
+    @Published private(set) var isRefreshingSharedData = false
+    @Published var sharingRefreshErrorMessage: String?
     @Published var sharingErrorMessage: String?
     @Published var errorMessage: String?
 
     private var store: LocalStore?
     private var sharingAPI: SharingAPIClient?
     private var identityCoordinator: SharingIdentityCoordinator?
+    private var refreshCoordinator: SharingRefreshCoordinator?
     private var pendingInvitationToken: String?
 
     init() {
@@ -57,10 +61,27 @@ private final class AppModel: ObservableObject {
             #if E2E_TESTING
             store = try LocalStore(storeURL: E2EScenarioFixture.storeURL())
             #else
-            store = try LocalStore()
+            #if targetEnvironment(simulator)
+            // Keep this fixture off physical devices and avoid touching shared API state in UI regression tests.
+            let usesSharedOwnerUITestFixture = ProcessInfo.processInfo.arguments.contains("uiTestSharedOwner")
+                || UserDefaults.standard.bool(forKey: "uiTestSharedOwner")
+            let initializedStore = try LocalStore(inMemory: usesSharedOwnerUITestFixture)
+            if usesSharedOwnerUITestFixture {
+                try initializedStore.replaceSharedSnapshot(Self.sharedOwnerUITestSnapshot(), replacingLocalData: true)
+            }
+            #else
+            let initializedStore = try LocalStore()
+            #endif
+            store = initializedStore
             #endif
             reload()
             #if !E2E_TESTING
+            #if targetEnvironment(simulator)
+            if usesSharedOwnerUITestFixture {
+                sharingRuntimeReady = true
+                return
+            }
+            #endif
             Task { await configureRemoteServices() }
             #endif
         } catch {
@@ -83,6 +104,33 @@ private final class AppModel: ObservableObject {
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    func refreshSharedData() async {
+        guard sharingWorkspaceID != nil else { return }
+        guard let refreshCoordinator else {
+            sharingRefreshErrorMessage = sharingAvailabilityMessage ?? "共有機能を利用できません"
+            return
+        }
+
+        isRefreshingSharedData = true
+        defer { isRefreshingSharedData = false }
+
+        do {
+            switch try await refreshCoordinator.refresh() {
+            case .membershipRevoked:
+                sharingErrorMessage = "共有から削除されたため、この端末の共有データを初期化しました。"
+            case .workspaceDeleted:
+                sharingErrorMessage = "共有データが削除されたため、この端末をローカル管理へ戻しました。"
+            case .savedWorkspaceUnavailable:
+                sharingRefreshErrorMessage = SharingAPIError.notFound.localizedDescription
+            case .localOnly, .restored, .replacementRequiresConfirmation, .refreshed:
+                sharingRefreshErrorMessage = nil
+            }
+            reload()
+        } catch {
+            sharingRefreshErrorMessage = error.localizedDescription
         }
     }
 
@@ -322,10 +370,17 @@ private final class AppModel: ObservableObject {
             }
             let api = try SharingAPIClient(baseURL: apiURL, tokenProvider: provider)
             sharingAPI = api
+            let refresh = SharingRefreshCoordinator(store: store, api: api)
+            refreshCoordinator = refresh
             try await resumePendingSharingWork(store: store, api: api)
             let identity = SharingIdentityCoordinator(store: store, api: api)
             identityCoordinator = identity
-            switch try await identity.checkOnLaunch() {
+            let identityResult = if try store.sharingWorkspaceID() == nil {
+                try await identity.checkOnLaunch()
+            } else {
+                try await refresh.refresh()
+            }
+            switch identityResult {
             case .replacementRequiresConfirmation(let workspaceID):
                 pendingSharingRestoreWorkspaceID = workspaceID
             case .membershipRevoked:
@@ -382,6 +437,35 @@ private final class AppModel: ObservableObject {
             _ = try await SharingJoinCoordinator(store: store, api: api).resumePendingJoin()
         }
     }
+
+    #if targetEnvironment(simulator)
+    private static func sharedOwnerUITestSnapshot() throws -> ValidatedSharingSnapshot {
+        try ValidatedSharingSnapshot(
+            snapshot: SharingSnapshotInput(
+                workspaceID: "00000000-0000-4000-8000-000000000001",
+                workspaceRevision: 1,
+                members: [
+                    SharingMemberInput(
+                        membershipID: "11111111-1111-4111-8111-111111111111",
+                        role: "OWNER",
+                        label: "オーナー"
+                    ),
+                    SharingMemberInput(
+                        membershipID: "22222222-2222-4222-8222-222222222222",
+                        role: "MEMBER",
+                        label: "家族"
+                    )
+                ],
+                categories: [],
+                subscriptions: []
+            ),
+            selfMembership: SharingSelfMembershipInput(
+                membershipID: "11111111-1111-4111-8111-111111111111",
+                role: "OWNER"
+            )
+        )
+    }
+    #endif
 }
 
 #if E2E_TESTING
@@ -596,42 +680,42 @@ private struct RootTabView: View {
     @State private var selectedTab: AppTab = .list
 
     var body: some View {
-        ZStack {
-            #if E2E_TESTING
-            if let diagnostics = model.e2eDiagnostics {
-                VStack(spacing: 12) {
-                    Text("バックアップ除外: \(diagnostics.backupExcluded ? "有効" : "無効")")
-                    Text("永続ログファイル: \(diagnostics.logFileCount)件")
+        VStack(spacing: 0) {
+            ZStack {
+                #if E2E_TESTING
+                if let diagnostics = model.e2eDiagnostics {
+                    VStack(spacing: 12) {
+                        Text("バックアップ除外: \(diagnostics.backupExcluded ? "有効" : "無効")")
+                        Text("永続ログファイル: \(diagnostics.logFileCount)件")
+                    }
+                    .font(.title3)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(SSMStyle.background)
+                    .zIndex(1)
                 }
-                .font(.title3)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(SSMStyle.background)
-                .zIndex(1)
+                #endif
+                SubscriptionListView()
+                    .opacity(selectedTab == .list ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .list)
+                    .accessibilityHidden(selectedTab != .list)
+                SummaryView()
+                    .opacity(selectedTab == .summary ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .summary)
+                    .accessibilityHidden(selectedTab != .summary)
+                CategoryListView()
+                    .opacity(selectedTab == .categories ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .categories)
+                    .accessibilityHidden(selectedTab != .categories)
+                SharingView()
+                    .opacity(selectedTab == .sharing ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .sharing)
+                    .accessibilityHidden(selectedTab != .sharing)
+                SettingsView()
+                    .opacity(selectedTab == .settings ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .settings)
+                    .accessibilityHidden(selectedTab != .settings)
             }
-            #endif
-            SubscriptionListView()
-                .opacity(selectedTab == .list ? 1 : 0)
-                .allowsHitTesting(selectedTab == .list)
-                .accessibilityHidden(selectedTab != .list)
-            SummaryView()
-                .opacity(selectedTab == .summary ? 1 : 0)
-                .allowsHitTesting(selectedTab == .summary)
-                .accessibilityHidden(selectedTab != .summary)
-            CategoryListView()
-                .opacity(selectedTab == .categories ? 1 : 0)
-                .allowsHitTesting(selectedTab == .categories)
-                .accessibilityHidden(selectedTab != .categories)
-            SharingView()
-                .opacity(selectedTab == .sharing ? 1 : 0)
-                .allowsHitTesting(selectedTab == .sharing)
-                .accessibilityHidden(selectedTab != .sharing)
-            SettingsView()
-                .opacity(selectedTab == .settings ? 1 : 0)
-                .allowsHitTesting(selectedTab == .settings)
-                .accessibilityHidden(selectedTab != .settings)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             bottomNavigation
         }
         .background(SSMStyle.background.ignoresSafeArea())
@@ -646,6 +730,14 @@ private struct RootTabView: View {
         } message: {
             Text("このFirebase匿名ユーザーは共有に参加しています。この端末の登録内容とカテゴリを共有データで置き換えます。置き換え前に端末データを確認してください。")
         }
+        .alert("共有データを更新できませんでした", isPresented: Binding(
+            get: { model.sharingRefreshErrorMessage != nil },
+            set: { if !$0 { model.sharingRefreshErrorMessage = nil } }
+        )) {
+            Button("閉じる", role: .cancel) { model.sharingRefreshErrorMessage = nil }
+        } message: {
+            Text(model.sharingRefreshErrorMessage ?? "")
+        }
         .onOpenURL {
             #if E2E_TESTING
             if $0.scheme == "ssm-e2e" {
@@ -659,7 +751,7 @@ private struct RootTabView: View {
         }
         .sheet(isPresented: Binding(get: { model.pendingInvitationPreview != nil }, set: { if !$0 { model.dismissInvitation() } })) {
             if let preview = model.pendingInvitationPreview {
-                InvitationAcceptanceSheet(preview: preview, hasLocalChanges: model.invitationHasLocalChanges) {
+                InvitationAcceptanceSheet(preview: preview) {
                     Task { await model.acceptInvitation() }
                 } onCancel: { model.dismissInvitation() }
                     .environmentObject(model)
@@ -710,6 +802,43 @@ private struct RootTabView: View {
     }
 }
 
+private struct SharedRefreshButton: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        if model.sharingWorkspaceID != nil {
+            Button {
+                Task { await model.refreshSharedData() }
+            } label: {
+                Group {
+                    if model.isRefreshingSharedData {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
+                    }
+                }
+                .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .disabled(model.isRefreshingSharedData)
+            .accessibilityLabel(model.isRefreshingSharedData ? "共有データを更新中" : "共有データを更新")
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func sharedRefreshable(enabled: Bool, action: @escaping () async -> Void) -> some View {
+        if enabled {
+            refreshable { await action() }
+        } else {
+            self
+        }
+    }
+}
+
 private struct SubscriptionListView: View {
     @EnvironmentObject private var model: AppModel
     @State private var showingNewSubscription = false
@@ -723,17 +852,24 @@ private struct SubscriptionListView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                listHeader
-                searchField
-                filterControls
-                listContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    listHeader
+                    searchField
+                    filterControls
+                    listContent
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 92)
+                .frame(maxWidth: .infinity, minHeight: 1, alignment: .top)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
+            .scrollDismissesKeyboard(.interactively)
+            .scrollBounceBehavior(.always)
             .background(SSMStyle.background)
+            .sharedRefreshable(enabled: model.sharingWorkspaceID != nil) {
+                await model.refreshSharedData()
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
             .overlay(alignment: .bottomTrailing) {
@@ -749,7 +885,7 @@ private struct SubscriptionListView: View {
                 .accessibilityIdentifier("e2e_add_subscription")
                 .disabled(model.subscriptions.count >= 1_000)
                 .padding(.trailing, 20)
-                .padding(.bottom, 90)
+                .padding(.bottom, 20)
             }
             .sheet(isPresented: $showingNewSubscription) { NewSubscriptionSheet() }
             .sheet(item: $subscriptionToEdit) { NewSubscriptionSheet(existing: $0) }
@@ -789,11 +925,7 @@ private struct SubscriptionListView: View {
                     .font(.subheadline).foregroundStyle(SSMStyle.primary)
             }
             Spacer()
-            Button { model.reload() } label: {
-                Image(systemName: "arrow.clockwise").font(.title3.weight(.semibold))
-                    .foregroundStyle(Color(uiColor: .secondaryLabel)).frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("一覧を更新")
+            SharedRefreshButton()
         }
     }
 
@@ -844,19 +976,15 @@ private struct SubscriptionListView: View {
 
     @ViewBuilder
     private var listContent: some View {
-        List {
-            if model.subscriptions.isEmpty {
-                emptyState
-                    .frame(maxWidth: .infinity, minHeight: 150)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-            } else if visibleSubscriptions.isEmpty {
-                ContentUnavailableView("該当する登録はありません", systemImage: "magnifyingglass", description: Text("検索語や絞り込み条件を変更してください。"))
-                    .frame(maxWidth: .infinity, minHeight: 220)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-            } else {
+        if model.subscriptions.isEmpty {
+            emptyState
+                .frame(maxWidth: .infinity, minHeight: 150)
+                .padding(.horizontal, 20)
+        } else if visibleSubscriptions.isEmpty {
+            ContentUnavailableView("該当する登録はありません", systemImage: "magnifyingglass", description: Text("検索語や絞り込み条件を変更してください。"))
+                .frame(maxWidth: .infinity, minHeight: 220)
+        } else {
+            LazyVStack(spacing: 9) {
                 ForEach(visibleSubscriptions) { subscription in
                     SubscriptionSwipeRow(
                         onSelect: { subscriptionToEdit = subscription },
@@ -870,16 +998,9 @@ private struct SubscriptionListView: View {
                         Button("削除", systemImage: "trash", role: .destructive) { subscriptionToDelete = subscription }
                     }
                     .accessibilityHint("登録内容を編集します。長押しすると削除できます")
-                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 9, trailing: 0))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
                 }
             }
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(SSMStyle.background)
-        .contentMargins(.bottom, 88, for: .scrollContent)
     }
 
     private var emptyState: some View {
@@ -1417,96 +1538,123 @@ private struct SummaryView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            Group {
-                if model.subscriptions.isEmpty {
-                    Text("サブスクリプションはありません")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(SSMStyle.ink)
-                        .multilineTextAlignment(.center)
+            VStack(spacing: 0) {
+                summaryHeader
+                    .padding(.horizontal, 18)
+                    .padding(.top, 8)
+
+                Group {
+                    if model.subscriptions.isEmpty {
+                        ScrollView {
+                            Text("サブスクリプションはありません")
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(SSMStyle.ink)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity, minHeight: 300)
+                        }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(SSMStyle.background)
-                } else if let snapshot {
-                    ScrollView {
-                        VStack(spacing: 18) {
-                            HStack {
-                                Text("サマリー").font(.largeTitle.bold()).foregroundStyle(SSMStyle.ink)
-                                Spacer()
-                            }
-                            SummaryDonutChart(
-                                segments: rootChartSegments(snapshot),
-                                selectedSegmentID: isOtherSelected ? "other" : nil,
-                                centerTitle: isOtherSelected ? "その他" : nil,
-                                centerAmount: formattedAmount(isOtherSelected ? otherTotal(snapshot) : snapshot.totalYen, period: period),
-                                centerAccessibilityLabel: "\(period.title)合計、\(formattedAmount(isOtherSelected ? otherTotal(snapshot) : snapshot.totalYen, period: period))",
-                                centerActionHint: "タップで月/年を切り替え",
-                                onCenterTap: togglePeriod,
-                                onSegmentTap: { segment in
-                                    if segment.id == "other" {
-                                        isOtherSelected.toggle()
-                                    } else if let category = snapshot.categories.first(where: { $0.id == segment.id }) {
-                                        isOtherSelected = false
-                                        path.append(category)
-                                    }
-                                }
-                            )
-                            Text("タップで月/年を切り替え")
-                                .font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
-                            if snapshot.exceedsDisplayLimit {
-                                Text("合計が表示上限を超えています")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
-                            VStack(spacing: 8) {
-                                ForEach(snapshot.categories) { row in
-                                    NavigationLink(value: row) {
-                                        HStack(spacing: 12) {
-                                            Circle().fill(categoryColor(row)).frame(width: 14, height: 14).accessibilityHidden(true)
-                                            Text(row.name).font(.body).foregroundStyle(SSMStyle.ink)
-                                            Spacer(minLength: 8)
-                                            Text("\(row.amountYen.formatted(.number.grouping(.automatic)))円/\(period == .monthly ? "月" : "年")")
-                                                .font(.headline.monospacedDigit()).foregroundStyle(SSMStyle.ink)
+                        .sharedRefreshable(enabled: model.sharingWorkspaceID != nil) {
+                            await model.refreshSharedData()
+                        }
+                    } else if let snapshot {
+                        ScrollView {
+                            VStack(spacing: 18) {
+                                SummaryDonutChart(
+                                    segments: rootChartSegments(snapshot),
+                                    selectedSegmentID: isOtherSelected ? "other" : nil,
+                                    centerTitle: isOtherSelected ? "その他" : nil,
+                                    centerAmount: formattedAmount(isOtherSelected ? otherTotal(snapshot) : snapshot.totalYen, period: period),
+                                    centerAccessibilityLabel: "\(period.title)合計、\(formattedAmount(isOtherSelected ? otherTotal(snapshot) : snapshot.totalYen, period: period))",
+                                    centerActionHint: "タップで月/年を切り替え",
+                                    onCenterTap: togglePeriod,
+                                    onSegmentTap: { segment in
+                                        if segment.id == "other" {
+                                            isOtherSelected.toggle()
+                                        } else if let category = snapshot.categories.first(where: { $0.id == segment.id }) {
+                                            isOtherSelected = false
+                                            path.append(category)
                                         }
-                                        .padding(.horizontal, 16).padding(.vertical, 17)
-                                        .background(isOtherSelected && otherCategoryIDs(snapshot).contains(row.id) ? SSMStyle.selectedTab : SSMStyle.surface, in: RoundedRectangle(cornerRadius: 18))
-                                        .overlay {
-                                            if isOtherSelected && otherCategoryIDs(snapshot).contains(row.id) {
-                                                RoundedRectangle(cornerRadius: 18).stroke(SSMStyle.primary, lineWidth: 2)
+                                    }
+                                )
+                                Text("タップで月/年を切り替え")
+                                    .font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
+                                if snapshot.exceedsDisplayLimit {
+                                    Text("合計が表示上限を超えています")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
+                                VStack(spacing: 8) {
+                                    ForEach(snapshot.categories) { row in
+                                        NavigationLink(value: row) {
+                                            HStack(spacing: 12) {
+                                                Circle().fill(categoryColor(row)).frame(width: 14, height: 14).accessibilityHidden(true)
+                                                Text(row.name).font(.body).foregroundStyle(SSMStyle.ink)
+                                                Spacer(minLength: 8)
+                                                Text("\(row.amountYen.formatted(.number.grouping(.automatic)))円/\(period == .monthly ? "月" : "年")")
+                                                    .font(.headline.monospacedDigit()).foregroundStyle(SSMStyle.ink)
                                             }
+                                            .padding(.horizontal, 16).padding(.vertical, 17)
+                                            .background(isOtherSelected && otherCategoryIDs(snapshot).contains(row.id) ? SSMStyle.selectedTab : SSMStyle.surface, in: RoundedRectangle(cornerRadius: 18))
+                                            .overlay {
+                                                if isOtherSelected && otherCategoryIDs(snapshot).contains(row.id) {
+                                                    RoundedRectangle(cornerRadius: 18).stroke(SSMStyle.primary, lineWidth: 2)
+                                                }
+                                            }
+                                            .shadow(color: .black.opacity(0.12), radius: 3, y: 2)
                                         }
-                                        .shadow(color: .black.opacity(0.12), radius: 3, y: 2)
+                                        .buttonStyle(.plain)
                                     }
-                                    .buttonStyle(.plain)
                                 }
                             }
+                            .padding(.horizontal, 18)
+                            .padding(.top, 8)
+                            .padding(.bottom, 96)
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.top, 8)
-                        .padding(.bottom, 96)
-                    }
-                    .background(SSMStyle.background)
-                    .overlay(alignment: .bottomTrailing) {
-                        Button { showingNewSubscription = true } label: {
-                            Image(systemName: "plus")
-                                .font(.title2.weight(.medium))
-                                .foregroundStyle(SSMStyle.onPrimaryContainer)
-                                .frame(width: 60, height: 60)
-                                .background(SSMStyle.primaryContainer, in: Circle())
-                                .shadow(color: .black.opacity(0.16), radius: 6, y: 3)
+                        .sharedRefreshable(enabled: model.sharingWorkspaceID != nil) {
+                            await model.refreshSharedData()
                         }
-                        .accessibilityLabel("サブスクリプションを追加")
-                        .disabled(model.subscriptions.count >= 1_000)
-                        .padding(.trailing, 20)
-                        .padding(.bottom, 90)
+                        .overlay(alignment: .bottomTrailing) {
+                            Button { showingNewSubscription = true } label: {
+                                Image(systemName: "plus")
+                                    .font(.title2.weight(.medium))
+                                    .foregroundStyle(SSMStyle.onPrimaryContainer)
+                                    .frame(width: 60, height: 60)
+                                    .background(SSMStyle.primaryContainer, in: Circle())
+                                    .shadow(color: .black.opacity(0.16), radius: 6, y: 3)
+                            }
+                            .accessibilityLabel("サブスクリプションを追加")
+                            .disabled(model.subscriptions.count >= 1_000)
+                            .padding(.trailing, 20)
+                            .padding(.bottom, 20)
+                        }
+                    } else {
+                        ScrollView {
+                            ContentUnavailableView("集計を計算できません", systemImage: "exclamationmark.triangle", description: Text("保存データを確認して再試行してください。"))
+                                .frame(maxWidth: .infinity, minHeight: 300)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .sharedRefreshable(enabled: model.sharingWorkspaceID != nil) {
+                            await model.refreshSharedData()
+                        }
                     }
-                    .navigationDestination(for: SummaryCategory.self) { row in
-                        SummaryCategoryDetailView(row: row, period: $period)
-                    }
-                } else {
-                    ContentUnavailableView("集計を計算できません", systemImage: "exclamationmark.triangle", description: Text("保存データを確認して再試行してください。"))
                 }
             }
+            .background(SSMStyle.background)
             .toolbar(.hidden, for: .navigationBar)
             .onAppear { model.reload() }
+            .onChange(of: model.subscriptions) { _, _ in reconcileSummaryPath() }
+            .onChange(of: model.categories) { _, _ in reconcileSummaryPath() }
             .sheet(isPresented: $showingNewSubscription) { NewSubscriptionSheet() }
+            .navigationDestination(for: SummaryCategory.self) { row in
+                SummaryCategoryDetailView(row: row, period: $period)
+            }
+        }
+    }
+
+    private var summaryHeader: some View {
+        HStack {
+            Text("サマリー").font(.largeTitle.bold()).foregroundStyle(SSMStyle.ink)
+            Spacer()
+            SharedRefreshButton()
         }
     }
 
@@ -1521,6 +1669,17 @@ private struct SummaryView: View {
 
     private func togglePeriod() {
         period = period == .monthly ? .annual : .monthly
+    }
+
+    private func reconcileSummaryPath() {
+        guard let selected = path.last else { return }
+        guard let current = snapshot?.categories.first(where: { $0.id == selected.id }) else {
+            path.removeAll()
+            return
+        }
+        if current != selected {
+            path = [current]
+        }
     }
 
     private func rootChartSegments(_ snapshot: SummarySnapshot) -> [SummaryDonutSegment] {
@@ -1963,6 +2122,14 @@ private struct SettingsView: View {
                 Section {
                     if let termsURL { Link("利用規約", destination: termsURL) }
                     if let privacyURL { Link("プライバシーポリシー", destination: privacyURL) }
+                    NavigationLink {
+                        LicenseListView()
+                            .navigationTitle("オープンソースライセンス")
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        Text("オープンソースライセンス")
+                            .foregroundStyle(SSMStyle.primary)
+                    }
                 }
             }
             .navigationTitle("設定")
@@ -2168,19 +2335,35 @@ private struct SharingView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if model.sharingWorkspaceID == nil {
-                    localOnlyContent
-                } else {
-                    List {
-                        sharedWorkspaceSection
+            VStack(spacing: 0) {
+                HStack {
+                    Text("共有")
+                        .font(.largeTitle.bold())
+                        .foregroundStyle(SSMStyle.ink)
+                    Spacer()
+                    SharedRefreshButton()
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+
+                Group {
+                    if model.sharingWorkspaceID == nil {
+                        localOnlyContent
+                    } else {
+                        List {
+                            sharedWorkspaceSection
+                        }
+                        .listStyle(.insetGrouped)
+                        .scrollContentBackground(.hidden)
+                        .background(SSMStyle.background)
+                        .sharedRefreshable(enabled: true) {
+                            await model.refreshSharedData()
+                        }
                     }
-                    .listStyle(.insetGrouped)
-                    .scrollContentBackground(.hidden)
-                    .background(SSMStyle.background)
                 }
             }
-            .navigationTitle("共有")
+            .background(SSMStyle.background)
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear { model.reload() }
             .sheet(isPresented: $showingInvitationSheet) { InvitationIssuanceSheet() }
             .sheet(item: $memberToEdit) { MemberLabelSheet(member: $0) }
@@ -2371,23 +2554,35 @@ private struct SharingView: View {
             }
             Spacer(minLength: 8)
             if model.sharingLifecycle == .sharedOwner {
-                Button { memberToEdit = member } label: {
-                    Image(systemName: "pencil")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Color(uiColor: .secondaryLabel))
-                        .frame(width: 44, height: 44)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
-                }
-                .accessibilityLabel("\(member.label)の名前を編集")
-                if member.role == .member {
-                    Button { memberToRemove = member } label: {
-                        Image(systemName: "xmark")
-                            .font(.title3.weight(.medium))
-                            .foregroundStyle(Color(hex: "#B3261E"))
-                            .frame(width: 44, height: 44)
-                            .background(Color(hex: "#FCE2DF"), in: RoundedRectangle(cornerRadius: 12))
+                HStack(spacing: 0) {
+                    Button { memberToEdit = member } label: {
+                        Image(systemName: "pencil")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
+                            .frame(width: 36, height: 36)
+                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
                     }
-                    .accessibilityLabel("\(member.label)を共有から削除")
+                    .buttonStyle(.plain)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                    .accessibilityLabel("\(member.label)の名前を編集")
+                    if member.role == .member {
+                        Button { memberToRemove = member } label: {
+                            Image(systemName: "xmark")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(Color(hex: "#B3261E"))
+                                .frame(width: 36, height: 36)
+                                .background(Color(hex: "#FCE2DF"), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                        .accessibilityLabel("\(member.label)を共有から削除")
+                    } else {
+                        Color.clear
+                            .frame(width: 44, height: 44)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
         }
@@ -2480,23 +2675,20 @@ private struct InvitationIssuanceSheet: View {
 private struct InvitationAcceptanceSheet: View {
     @EnvironmentObject private var model: AppModel
     let preview: InvitationPreview
-    let hasLocalChanges: Bool
     let onAccept: () -> Void
     let onCancel: () -> Void
-    @State private var confirmingReplacement = false
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("招待") {
+                Section {
                     LabeledContent("参加者名", value: preview.label)
                     Text("この共有に参加すると、共有データがこの端末に保存されます。")
-                }
-                if hasLocalChanges {
-                    Section("置き換わる内容") {
-                        Text("この端末の登録サブスクリプションとカテゴリは、参加先の共有データに置き換わります。")
-                            .foregroundStyle(.red)
-                    }
+                } header: {
+                    Text("招待")
+                } footer: {
+                    Text("この端末の登録サブスクリプションとカテゴリは、参加先の共有データに置き換わります。")
+                        .foregroundStyle(.red)
                 }
                 if !preview.canAccept {
                     Text("この招待は利用できません")
@@ -2504,9 +2696,7 @@ private struct InvitationAcceptanceSheet: View {
                 }
                 if let message = model.sharingErrorMessage { Text(message).foregroundStyle(.red) }
                 Section {
-                    Button(hasLocalChanges ? "置き換えを確認して参加" : "共有に参加") {
-                        if hasLocalChanges { confirmingReplacement = true } else { onAccept() }
-                    }
+                    Button("共有に参加", action: onAccept)
                     .buttonStyle(.borderedProminent)
                     .disabled(!preview.canAccept)
                     Button("キャンセル", role: .cancel, action: onCancel)
@@ -2514,12 +2704,6 @@ private struct InvitationAcceptanceSheet: View {
             }
             .navigationTitle("共有に参加")
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog("端末データを置き換えますか？", isPresented: $confirmingReplacement, titleVisibility: .visible) {
-                Button("置き換えて共有に参加", role: .destructive, action: onAccept)
-                Button("キャンセル", role: .cancel) {}
-            } message: {
-                Text("この端末の登録サブスクリプションとカテゴリを、招待先の共有データに置き換えます。")
-            }
         }
     }
 }

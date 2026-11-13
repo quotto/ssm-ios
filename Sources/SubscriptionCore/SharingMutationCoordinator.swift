@@ -12,6 +12,14 @@ public enum SharingMutationCoordinatorError: Error, Equatable, LocalizedError {
     }
 }
 
+public enum SharingMemberLabelValidationError: Error, Equatable, LocalizedError {
+    case tooLong
+
+    public var errorDescription: String? {
+        "参加者名は30文字以内で入力してください"
+    }
+}
+
 public struct SharingMutationCommand: Equatable, Sendable {
     public let operationType: String
     public let targetID: UUID
@@ -46,7 +54,9 @@ public struct SharingMutationCommand: Equatable, Sendable {
     public static func createCategory(_ category: Category) throws -> Self {
         try Self(
             operationType: "CATEGORY_CREATE", targetID: category.id,
-            requestBody: JSONSerialization.data(withJSONObject: ["name": category.name, "color": category.color], options: [.sortedKeys])
+            requestBody: JSONSerialization.data(withJSONObject: [
+                "id": category.id.uuidString.lowercased(), "name": category.name, "color": category.color
+            ], options: [.sortedKeys])
         )
     }
 
@@ -72,6 +82,7 @@ public struct SharingMutationCommand: Equatable, Sendable {
 
     public static func createSubscription(_ subscription: Subscription) throws -> Self {
         var body: [String: Any] = [
+            "id": subscription.id.uuidString.lowercased(),
             "serviceName": subscription.name,
             "billingCycle": subscription.cycle.rawValue,
             "amount": subscription.amount.minorUnits,
@@ -94,7 +105,8 @@ public struct SharingMutationCommand: Equatable, Sendable {
 
     public static func updateMemberLabel(membershipID: UUID, label: String) throws -> Self {
         let scalars = Array(label.unicodeScalars)
-        guard (1...30).contains(scalars.count),
+        guard scalars.count <= 30 else { throw SharingMemberLabelValidationError.tooLong }
+        guard !scalars.isEmpty,
               !scalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
               let first = scalars.first, !CharacterSet.whitespacesAndNewlines.contains(first),
               let last = scalars.last, !CharacterSet.whitespacesAndNewlines.contains(last) else {
@@ -140,7 +152,18 @@ public final class SharingMutationCoordinator {
     }
 
     public func resumePendingMutation() async throws -> ValidatedSharingSnapshot {
-        guard let recovery = try store.pendingSharingMutation() else { throw SharingMutationCoordinatorError.noPendingMutation }
+        guard var recovery = try store.pendingSharingMutation() else { throw SharingMutationCoordinatorError.noPendingMutation }
+        if try store.isLegacyCreateMutation(recovery) {
+            let snapshot = try await api.fetchWorkspace(workspaceHint: recovery.workspaceID)
+            guard snapshot.workspaceID == recovery.workspaceID else { throw SharingMutationCoordinatorError.responseWorkspaceMismatch }
+            if snapshot.categories.contains(where: { $0.id == recovery.targetID }) ||
+                snapshot.subscriptions.contains(where: { $0.id == recovery.targetID }) {
+                throw SharingAPIError.server(status: 409, code: "ITEM_CONFLICT")
+            }
+            try store.repairLegacyCreateMutation(recovery, mutationID: mutationID())
+            guard let repaired = try store.pendingSharingMutation() else { throw SharingMutationCoordinatorError.noPendingMutation }
+            recovery = repaired
+        }
         try await api.performSharedMutation(recovery)
         let snapshot = try await api.fetchWorkspace(workspaceHint: recovery.workspaceID)
         guard snapshot.workspaceID == recovery.workspaceID else { throw SharingMutationCoordinatorError.responseWorkspaceMismatch }

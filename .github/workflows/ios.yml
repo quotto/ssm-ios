@@ -1,0 +1,274 @@
+name: iOS PR verification
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  simulator-tests:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build and test on iOS Simulator
+        run: >-
+          xcodebuild test
+          -skipPackagePluginValidation
+          -project SimpleSubscriptionManager.xcodeproj
+          -scheme SimpleSubscriptionManager
+          -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+          -resultBundlePath "$RUNNER_TEMP/ssm-ios-tests.xcresult"
+          -enableCodeCoverage YES
+          CODE_SIGNING_ALLOWED=NO
+          CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
+
+      - name: Report XCTest code coverage
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          result_bundle="$RUNNER_TEMP/ssm-ios-tests.xcresult"
+          coverage_report="$RUNNER_TEMP/ssm-ios-coverage.txt"
+          target_report="$RUNNER_TEMP/ssm-ios-coverage-targets.txt"
+          if [[ ! -d "$result_bundle" ]]; then
+            echo "::warning::XCTest result bundle was not created; coverage is unavailable."
+            exit 0
+          fi
+          if ! xcrun xccov view --report --only-targets "$result_bundle" > "$target_report" 2> "$RUNNER_TEMP/xccov-stderr.txt"; then
+            echo "::warning::Xcode did not produce a code coverage report for this test run."
+            exit 0
+          fi
+          {
+            awk 'NR <= 2 || /SimpleSubscriptionManager\.app|SubscriptionCore\.framework/' "$target_report"
+            echo
+            echo 'Application source files'
+            xcrun xccov view --report --files-for-target 'SimpleSubscriptionManager.app' "$result_bundle" 2>/dev/null
+            echo
+            echo 'SubscriptionCore source files'
+            xcrun xccov view --report --files-for-target 'SubscriptionCore.framework' "$result_bundle" 2>/dev/null
+          } > "$coverage_report"
+          cat "$coverage_report"
+          {
+            echo '## XCTest code coverage'
+            echo
+            echo '```text'
+            cat "$coverage_report"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload code coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-code-coverage
+          path: ${{ runner.temp }}/ssm-ios-coverage.txt
+          if-no-files-found: ignore
+
+      - name: Upload XCTest result bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-test-results
+          path: ${{ runner.temp }}/ssm-ios-tests.xcresult
+          if-no-files-found: ignore
+
+  staging-distribution:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    needs: simulator-tests
+    runs-on: macos-26
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+      ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+      ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+      ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+      GOOGLE_CLOUD_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GOOGLE_CLOUD_WORKLOAD_IDENTITY_PROVIDER }}
+      GOOGLE_CLOUD_SERVICE_ACCOUNT: ${{ vars.GOOGLE_CLOUD_SERVICE_ACCOUNT }}
+      FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+      FIREBASE_APP_DISTRIBUTION_GROUPS: ${{ vars.FIREBASE_APP_DISTRIBUTION_GROUPS }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate staging distribution configuration
+        id: validate-config
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in GOOGLE_SERVICE_INFO_PLIST_BASE64 GOOGLE_CLOUD_WORKLOAD_IDENTITY_PROVIDER GOOGLE_CLOUD_SERVICE_ACCOUNT FIREBASE_APP_ID FIREBASE_APP_DISTRIBUTION_GROUPS; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required GitHub environment secret or variable is missing: ${name}"
+              exit 1
+            fi
+          done
+          for name in ASC_API_KEY_P8_BASE64 ASC_API_KEY_ID ASC_API_ISSUER_ID; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required GitHub environment secret is missing: ${name}"
+              exit 1
+            fi
+          done
+
+      - name: Install staging Firebase configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          plist="${RUNNER_TEMP}/GoogleService-Info-Staging.plist"
+          printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | /usr/bin/base64 -D > "$plist"
+          chmod 600 "$plist"
+          actual_project=$(/usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' "$plist")
+          if [[ "$actual_project" != "ssm-stg" ]]; then
+            echo "::error::Staging Firebase plist has an unexpected project ID."
+            exit 1
+          fi
+          install -m 600 "$plist" Config/GoogleService-Info-Staging.plist
+
+      - name: Install App Store Connect API key for automatic signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          key="${RUNNER_TEMP}/AuthKey.p8"
+          printf '%s' "$ASC_API_KEY_P8_BASE64" | /usr/bin/base64 -D > "$key"
+          chmod 600 "$key"
+          echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
+
+      - name: Archive staging app
+        shell: bash
+        env:
+          APPLE_TEAM_ID: MM4G8YRVBB
+        run: |
+          set -euo pipefail
+          xcodebuild archive \
+            -skipPackagePluginValidation \
+            -project SimpleSubscriptionManager.xcodeproj \
+            -scheme SimpleSubscriptionManager \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/SimpleSubscriptionManager-Staging.xcarchive" \
+            -xcconfig Config/Staging.xcconfig \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_API_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_API_ISSUER_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_ENTITLEMENTS=Config/Staging.entitlements \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
+
+      - name: Export Ad Hoc IPA
+        shell: bash
+        env:
+          APPLE_TEAM_ID: MM4G8YRVBB
+        run: |
+          set -euo pipefail
+          export_options="$RUNNER_TEMP/ExportOptions-Staging.plist"
+          cat > "$export_options" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>ad-hoc</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/SimpleSubscriptionManager-Staging.xcarchive" \
+            -exportOptionsPlist "$export_options" \
+            -exportPath "$RUNNER_TEMP/staging-ipa" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_API_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_API_ISSUER_ID"
+          ipa=$(find "$RUNNER_TEMP/staging-ipa" -maxdepth 1 -type f -name '*.ipa' -print -quit)
+          if [[ -z "$ipa" ]]; then
+            echo "::error::Xcode did not export a staging IPA."
+            exit 1
+          fi
+          echo "STAGING_IPA=$ipa" >> "$GITHUB_ENV"
+
+      - name: Verify exported Ad Hoc IPA
+        shell: bash
+        env:
+          APPLE_TEAM_ID: MM4G8YRVBB
+        run: |
+          set -euo pipefail
+          unpacked="$RUNNER_TEMP/staging-ipa-verification"
+          mkdir -p "$unpacked"
+          unzip -q "$STAGING_IPA" -d "$unpacked"
+          app="$unpacked/Payload/SimpleSubscriptionManager.app"
+          profile="$app/embedded.mobileprovision"
+          if [[ ! -d "$app" || ! -f "$profile" ]]; then
+            echo "::error::Exported IPA is missing the app or provisioning profile."
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+          security cms -D -i "$profile" > "$unpacked/profile.plist"
+          python3 - "$app/Info.plist" "$unpacked/profile.plist" "$APPLE_TEAM_ID" <<'PY'
+          import datetime
+          import plistlib
+          import sys
+
+          with open(sys.argv[1], "rb") as file:
+              app = plistlib.load(file)
+          with open(sys.argv[2], "rb") as file:
+              profile = plistlib.load(file)
+
+          bundle_id = "com.simplesubscriptionmanager"
+          team_id = sys.argv[3]
+          if app.get("CFBundleIdentifier") != bundle_id:
+              raise SystemExit("Exported IPA has an unexpected bundle ID")
+          if team_id not in profile.get("TeamIdentifier", []):
+              raise SystemExit("Ad Hoc profile has an unexpected team ID")
+          if profile.get("Entitlements", {}).get("application-identifier") != f"{team_id}.{bundle_id}":
+              raise SystemExit("Ad Hoc profile does not match the app ID")
+          devices = profile.get("ProvisionedDevices", [])
+          if not devices:
+              raise SystemExit("Ad Hoc profile has no registered devices")
+          if profile["ExpirationDate"] <= datetime.datetime.utcnow():
+              raise SystemExit("Ad Hoc profile has expired")
+          print(f"Ad Hoc signature verified; profile includes {len(devices)} device(s).")
+          PY
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GOOGLE_CLOUD_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GOOGLE_CLOUD_SERVICE_ACCOUNT }}
+          project_id: ssm-stg
+          token_format: access_token
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Firebase CLI
+        run: |
+          npm install --global firebase-tools@15.34.1
+          node --version
+          firebase --version
+
+      - name: Distribute staging build to Firebase App Distribution
+        env:
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: >-
+          firebase appdistribution:distribute "$STAGING_IPA"
+          --app "$FIREBASE_APP_ID"
+          --groups "$FIREBASE_APP_DISTRIBUTION_GROUPS"
+          --release-notes "PR #${PULL_REQUEST_NUMBER} (${COMMIT_SHA:0:7})"
+
+      - name: Remove temporary credentials
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/GoogleService-Info-Staging.plist" \
+            "$RUNNER_TEMP/AuthKey.p8" \
+            Config/GoogleService-Info-Staging.plist

@@ -706,6 +706,49 @@ public final class LocalStore: @unchecked Sendable {
         }
     }
 
+    public func isLegacyCreateMutation(_ recovery: SharingMutationRecovery) throws -> Bool {
+        guard let body = recovery.requestBody,
+              let object = try JSONSerialization.jsonObject(with: body) as? [String: Any] else { return false }
+        let keys = Set(object.keys)
+        switch recovery.operationType {
+        case "CATEGORY_CREATE": return keys == ["name", "color"]
+        case "SUBSCRIPTION_CREATE":
+            return keys == ["serviceName", "billingCycle", "amount", "currency", "categoryId", "status"]
+        default: return false
+        }
+    }
+
+    // Older iOS builds saved create requests without the API-required id. The server
+    // rejects those bodies before creating a receipt, so they need a new mutation ID.
+    public func repairLegacyCreateMutation(_ recovery: SharingMutationRecovery, mutationID: UUID) throws {
+        guard try isLegacyCreateMutation(recovery), mutationID != recovery.mutationID,
+              let body = recovery.requestBody,
+              var object = try JSONSerialization.jsonObject(with: body) as? [String: Any] else {
+            throw LocalStoreError.corruptedStore
+        }
+        object["id"] = recovery.targetID.uuidString.lowercased()
+        let repairedBody = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+        guard Self.validMutationBody(repairedBody, operationType: recovery.operationType),
+              let bodyString = String(data: repairedBody, encoding: .utf8) else { throw LocalStoreError.corruptedStore }
+        try context.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "SharingOperation")
+            request.fetchLimit = 2
+            let operations = try context.fetch(request)
+            guard operations.count == 1,
+                  let operation = operations.first,
+                  operation.value(forKey: "operation_type") as? String == recovery.operationType,
+                  operation.value(forKey: "workspace_id") as? String == recovery.workspaceID.uuidString.lowercased(),
+                  operation.value(forKey: "target_item_id") as? String == recovery.targetID.uuidString.lowercased(),
+                  operation.value(forKey: "item_mutation_id") as? String == recovery.mutationID.uuidString.lowercased(),
+                  operation.value(forKey: "request_body") as? String == String(data: body, encoding: .utf8) else {
+                throw LocalStoreError.corruptedStore
+            }
+            operation.setValue(mutationID.uuidString.lowercased(), forKey: "item_mutation_id")
+            operation.setValue(bodyString, forKey: "request_body")
+            try saveTransaction()
+        }
+    }
+
     public func completeSharingLeave(workspaceID: UUID) throws {
         try context.performAndWait {
             let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "SharingState")

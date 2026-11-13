@@ -2,7 +2,7 @@
 
 ## 開発環境
 
-- Xcode 16以降
+- Xcode 26.2以降（開発・ビルド環境。Firebase SDK 13系とLicenseListの要件）
 - iOS 18以降のiPhone Simulator
 - iPadではiPhoneアプリ互換として起動
 
@@ -36,12 +36,18 @@ xcodebuild test \
 SSM_E2E_SIMULATOR_ID='<試験専用SimulatorのUDID>' bash ci_scripts/run_maestro_e2e.sh
 ```
 
-Xcode Cloudでは、`main`を対象とするPull Requestの作成・更新を開始条件としたワークフローに**Build**アクションを設定する。`ci_scripts/ci_pre_xcodebuild.sh`がiPhone Simulator用E2Eビルド、Maestroの導入、49フローの実行を行う。失敗はCloudログに警告を残すが、Buildアクションは継続する。GitHub Actionsの`.github/workflows/ios.yml`は既存の単体テスト用で、Maestroは実行しない。Xcode CloudのワークフローとPRトリガーはApp Store ConnectまたはXcodeで設定する必要があり、リポジトリ内のスクリプトだけでは作成されない。
+Xcode Cloudでは、`main`を対象とするPull Requestの作成・更新を開始条件としたワークフローに**Build**アクションを設定する。`ci_scripts/ci_pre_xcodebuild.sh`がiPhone Simulator用E2Eビルド、Maestroの導入、49フローの実行を行う。失敗はCloudログに警告を残すが、Buildアクションは継続する。GitHub Actionsの`.github/workflows/ios.yml`はPR時のSimulatorテストとstaging配布を行い、Maestroは実行しない。Xcode CloudのワークフローとPRトリガーはApp Store ConnectまたはXcodeで設定する必要があり、リポジトリ内のスクリプトだけでは作成されない。
 
 共有の実環境シナリオを実行する場合は、Xcode Cloudのシークレット環境変数`STAGING_FIREBASE_PLIST_BASE64`にstaging Firebase plistのBase64値を登録する。スクリプトはこれをバージョン管理対象外の`Config/GoogleService-Info-Staging.plist`へ復元する。staging APIの利用可否と試験データの後片付けもCloud側の運用条件とする。
 
-XcodeのDebug構成はstaging、Release構成はproductionを使用する。環境ごとのAPI origin、招待URL origin、Firebase project ID、Bundle IDは `Config/` のxcconfigで管理する。ローカルビルドではFirebase Consoleから取得した環境別plistを `Config/GoogleService-Info-Staging.plist` と `Config/GoogleService-Info-Production.plist` に配置する。この2ファイルはgitignore対象であり、リポジトリへコミットしない。ビルド時にAPP_ENVに対応するファイルをアプリへ `GoogleService-Info.plist` としてコピーする。
+XcodeのDebug構成はstaging、Release構成はproductionを使用する。環境ごとのAPI origin、招待URL origin、Firebase project IDは `Config/` のxcconfigで管理し、アプリのBundle IDはXcodeプロジェクトのアプリターゲットに設定する。ローカルビルドではFirebase Consoleから取得した環境別plistを `Config/GoogleService-Info-Staging.plist` と `Config/GoogleService-Info-Production.plist` に配置する。この2ファイルはgitignore対象であり、リポジトリへコミットしない。ビルド時にAPP_ENVに対応するファイルをアプリへ `GoogleService-Info.plist` としてコピーする。
 
 Firebase project IDとBundle IDはplistに記録された値と一致させる。受領したstaging設定は稼働中APIで匿名認証と共有所属照会を確認した。Serverリポジトリの既定値はstaging/productionの両方でplistと異なるため、stagingは稼働設定が受領plistを受け入れることを確認し、productionはリリース前に稼働設定との一致を確認する。
 
 iOS Universal Linksは `Config/Staging.entitlements` と `Config/Production.entitlements` で環境別ドメインに分けている。Bundle IDは `com.simplesubscriptionmanager`、Apple Developer Team IDは `MM4G8YRVBB`。AASAは両ドメインで同じApp IDと `/invite/*` を宣言する。公開前にApp ID prefixと署名profileのAssociated Domains capabilityを確認し、Server側の配信後に実機でリンク起動を検証する。
+
+バージョンは `メジャー.マイナー.ビルド番号` とする。メジャー・マイナーの手動変更は `Config/Version.xcconfig` で行う。ローカルの初期値は `1.0.0`、CIでは各サービスのビルド番号をパッチに使用する。
+
+PR時のGitHub Actionsとmainマージ後のXcode Cloud/TestFlight設定・採番方法は [`docs/ci-cd.md`](docs/ci-cd.md) を参照する。
+
+オープンソースライセンス一覧は、XcodeのSwift Package依存に追加したLicenseListのビルドプラグインがビルド時に依存パッケージのライセンスファイルから生成し、アプリへ組み込む。設定画面からLicenseListのSwiftUI画面へ遷移する。`-clonedSourcePackagesDirPath`で標準外のSourcePackagesディレクトリを使うビルドでは、同じ絶対パスを`PLL_SOURCE_PACKAGES_PATH`にも設定する。
