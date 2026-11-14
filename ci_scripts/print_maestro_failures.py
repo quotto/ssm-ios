@@ -19,10 +19,10 @@ def describe(command):
     return f"{name} {value[:100]}".strip()
 
 
-paths = sorted(Path(sys.argv[1]).rglob("commands-*.json"))
+paths = sorted(Path(sys.argv[1]).rglob("commands*.json"))
 if not paths:
     fallback = Path.home() / ".maestro" / "tests"
-    paths = (sorted(path for path in fallback.rglob("commands-*.json")
+    paths = (sorted(path for path in fallback.rglob("commands*.json")
                     if path.stat().st_mtime >= time.time() - 7200)
              if fallback.exists() else [])
     print(f"Maestro command artifacts not found in {sys.argv[1]}; checked {fallback}")
@@ -39,6 +39,9 @@ for path in paths:
         commands = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError):
         continue
+    if not isinstance(commands, list):
+        print(f"Maestro command format at {path.name}: {type(commands).__name__}")
+        continue
     commands.sort(key=lambda entry: entry.get("metadata", {}).get("timestamp", 0))
     failures = [index for index, entry in enumerate(commands)
                 if entry.get("metadata", {}).get("status") == "FAILED"]
@@ -47,3 +50,6 @@ for path in paths:
         for entry in commands[max(0, index - 4):index + 1]:
             status = entry.get("metadata", {}).get("status", "UNKNOWN")
             print(f"  {status}: {describe(entry.get('command', {}))}")
+        hierarchy_files = sorted((path.parent / "screen-hierarchy").glob("*.json"))
+        if hierarchy_files:
+            print(f"  screen hierarchy: {hierarchy_files[-1].name}")
