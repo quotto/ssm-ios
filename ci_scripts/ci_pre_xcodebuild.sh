@@ -21,17 +21,3 @@ esac
 /usr/bin/sed -i '' \
   "s/^CURRENT_PROJECT_VERSION = [0-9][0-9]*$/CURRENT_PROJECT_VERSION = ${build_number}/" \
   "${repository_root}/Config/Version.xcconfig"
-
-case "${CI_START_CONDITION:-}" in
-  pr_open|pr_update) ;;
-  *) exit 0 ;;
-esac
-[[ "${CI_PULL_REQUEST_TARGET_BRANCH:-}" == "main" ]] || exit 0
-[[ "${CI_XCODEBUILD_ACTION:-}" == "build" ]] || exit 0
-
-# The test-without-building environment is separate from this source checkout.
-if bash "$(dirname "$0")/run_maestro_e2e.sh"; then
-  echo 'Maestro E2E passed.'
-else
-  echo 'warning: Maestro E2E failed. Inspect the Xcode Cloud build log and Maestro report.'
-fi

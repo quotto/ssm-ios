@@ -26,7 +26,7 @@ if ! command -v maestro >/dev/null 2>&1; then
 fi
 
 simulator_id="${SSM_E2E_SIMULATOR_ID:-}"
-if [[ -z "$simulator_id" && -n "${CI_PRIMARY_REPOSITORY_PATH:-}" ]]; then
+if [[ -z "$simulator_id" && ( -n "${CI_PRIMARY_REPOSITORY_PATH:-}" || "${GITHUB_ACTIONS:-}" == "true" ) ]]; then
   simulator_id="$(xcrun simctl list devices available --json | python3 -c '
 import json,sys
 devices = [d for runtime, group in json.load(sys.stdin)["devices"].items()

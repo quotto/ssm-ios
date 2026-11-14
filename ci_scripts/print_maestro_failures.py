@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print safe step context for failed Maestro flows in Xcode Cloud logs."""
+"""Print safe step context for failed Maestro flows in CI logs."""
 
 import json
 import re

@@ -4,10 +4,10 @@
 
 | 起点 | 実行環境 | 処理 |
 | --- | --- | --- |
-| `main` 向けPull Requestの作成・更新 | GitHub Actions | iOS Simulatorでテストし、署名したstaging IPAをFirebase App Distributionへ配信 |
+| `main` 向けPull Requestの作成・更新 | GitHub Actions | Maestro E2Eを実行し、JUnitとデバッグ成果物を保存。失敗は警告扱い |
 | `main` へのマージ | Xcode Cloud | `Release`構成でArchiveし、TestFlightへ配信 |
 
-Firebase Test Labは2027年9月30日に終了予定のため使用しない。Pull RequestではGitHub ActionsがiPhone 17 Pro SimulatorでXCTestを実行した後、staging構成の署名済みIPAをFirebase App Distributionへ配信する。
+Firebase Test Labは2027年9月30日に終了予定のため使用しない。Pull RequestではGitHub ActionsがiPhone SimulatorでMaestro E2Eを実行する。以下のFirebase App Distribution配信手順は現行ワークフローには含まれない。
 
 Simulatorテストとテスター向け配信は別工程。Firebase App DistributionのiOS IPAはAd Hoc署名とテスター端末のUDID登録が必要で、未登録端末ではインストールできない。初回配信時はテスター招待後に届くUDIDをApple Developer Portalへ登録し、プロビジョニングプロファイルを更新して再配信する。
 
