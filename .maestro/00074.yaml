@@ -7,7 +7,8 @@ name: "00074 再読込失敗時の絞り込み保持"
 - tapOn:
     text: "^(開く|Open)$"
     optional: true
-- tapOn: カテゴリ
+- tapOn:
+    id: e2e_category_filter
 - tapOn: E2EカテゴリA
 - assertVisible: E2EカテゴリA
 - tapOn: 一覧を更新

@@ -7,7 +7,8 @@ name: "00075 削除済みカテゴリを絞り込みから外す"
 - tapOn:
     text: "^(開く|Open)$"
     optional: true
-- tapOn: カテゴリ
+- tapOn:
+    id: e2e_category_filter
 - tapOn: E2E削除予定カテゴリ
 - assertVisible: E2E削除予定カテゴリ
 - tapOn: 一覧を更新

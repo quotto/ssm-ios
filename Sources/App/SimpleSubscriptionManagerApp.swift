@@ -561,6 +561,10 @@ private enum E2EScenarioFixture {
             try add("E2E動画B", yen: 800, categoryID: defaultCategoryID, to: store)
             return
         }
+        if id == "00074" {
+            _ = try store.addCategory(name: "E2EカテゴリA", color: "#29B6F6")
+            return
+        }
         if id == "00091" {
             try store.add(Subscription(
                 name: "E2Eドル", cycle: .monthly,
@@ -974,6 +978,7 @@ private struct SubscriptionListView: View {
                 }
             } label: {
                 Label(selectedCategoryLabel, systemImage: "chevron.down")
+                    .accessibilityIdentifier("e2e_category_filter")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(filterByCategory ? SSMStyle.primary : Color(uiColor: .secondaryLabel))
                     .padding(.horizontal, 14).frame(minHeight: 40)
