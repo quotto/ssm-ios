@@ -9,7 +9,8 @@ name: "00091 換算レート変更による再計算"
     optional: true
 - assertVisible: E2Eドル
 - assertVisible: 1,600円/月
-- tapOn: 設定
+- tapOn:
+    id: e2e_tab_settings
 - tapOn:
     id: e2e_rate
 - eraseText
@@ -17,8 +18,10 @@ name: "00091 換算レート変更による再計算"
 - tapOn: 保存
 - assertVisible: 保存しました。
 - tapOn: 閉じる
-- tapOn: 一覧
+- tapOn:
+    id: e2e_tab_list
 - assertVisible: E2Eドル
 - assertVisible: 2,000円/月
-- tapOn: サマリー
+- tapOn:
+    id: e2e_tab_summary
 - assertVisible: 2,000円/月

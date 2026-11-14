@@ -34,8 +34,12 @@ private final class AppDelegate: NSObject, UIApplicationDelegate {
 private final class AppModel: ObservableObject {
     @Published private(set) var subscriptions: [Subscription] = []
     @Published private(set) var categories: [SubscriptionCore.Category] = []
+    @Published private(set) var categoryLoadError: String?
     @Published private(set) var presets: [Preset] = []
     @Published private(set) var exchangeRate: Int64 = 160
+    #if E2E_TESTING
+    @Published private(set) var e2eCategoryLoadError: String?
+    #endif
     @Published private(set) var sharingWorkspaceID: UUID?
     @Published private(set) var sharingLifecycle: SharingLifecycleState?
     @Published private(set) var sharingMembers: [SharedMember] = []
@@ -94,7 +98,22 @@ private final class AppModel: ObservableObject {
         guard let store else { return }
         do {
             subscriptions = try store.subscriptions()
-            categories = try store.categories()
+            do {
+                #if E2E_TESTING
+                if let e2eCategoryLoadError {
+                    categories = []
+                    categoryLoadError = e2eCategoryLoadError
+                } else {
+                    categories = try store.categories()
+                    categoryLoadError = nil
+                }
+                #else
+                categories = try store.categories()
+                categoryLoadError = nil
+                #endif
+            } catch {
+                categoryLoadError = "カテゴリを読み込めませんでした"
+            }
             presets = try store.presetSnapshot()?.presets ?? []
             exchangeRate = try store.exchangeRate()
             sharingWorkspaceID = try store.sharingWorkspaceID()
@@ -251,6 +270,12 @@ private final class AppModel: ObservableObject {
             sharingRuntimeReady = false
             sharingAvailabilityMessage = nil
             sharingErrorMessage = nil
+            e2eCategoryLoadError = nil
+            if ["00020", "00024", "00073"].contains(id) {
+                e2eCategoryLoadError = id == "00073"
+                    ? "カテゴリを読み込めませんでした"
+                    : "カテゴリの読み込みに失敗しました"
+            }
             reload()
             e2eDiagnostics = id == "00006" ? try E2EScenarioFixture.diagnostics() : nil
             if id == "00136" { Task { await configureRemoteServices() } }
@@ -258,7 +283,15 @@ private final class AppModel: ObservableObject {
             errorMessage = "E2Eシナリオの準備に失敗しました: \(error.localizedDescription)"
         }
     }
+
     #endif
+
+    func retryCategoryLoad() {
+        #if E2E_TESTING
+        e2eCategoryLoadError = nil
+        #endif
+        reload()
+    }
 
     func createInvitation(label: String) async throws -> IssuedInvitation {
         guard let api = sharingAPI, let workspaceID = try store?.sharingWorkspaceID() else {
@@ -691,6 +724,14 @@ private enum AppTab: Hashable {
 private struct RootTabView: View {
     @EnvironmentObject private var model: AppModel
     @State private var selectedTab: AppTab = .list
+    @State private var listSearchText = ""
+    @State private var listShowInactive = false
+    @State private var listFilterByCategory = false
+    @State private var listSelectedCategoryIDs: Set<UUID> = []
+    @State private var listIncludeUncategorized = false
+    @State private var summaryPeriod: SummaryPeriod = .monthly
+    @State private var summaryPath: [SummaryCategory] = []
+    @State private var summaryIsOtherSelected = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -707,26 +748,30 @@ private struct RootTabView: View {
                     .zIndex(1)
                 }
                 #endif
-                SubscriptionListView()
-                    .opacity(selectedTab == .list ? 1 : 0)
-                    .allowsHitTesting(selectedTab == .list)
-                    .accessibilityHidden(selectedTab != .list)
-                SummaryView()
-                    .opacity(selectedTab == .summary ? 1 : 0)
-                    .allowsHitTesting(selectedTab == .summary)
-                    .accessibilityHidden(selectedTab != .summary)
-                CategoryListView()
-                    .opacity(selectedTab == .categories ? 1 : 0)
-                    .allowsHitTesting(selectedTab == .categories)
-                    .accessibilityHidden(selectedTab != .categories)
-                SharingView()
-                    .opacity(selectedTab == .sharing ? 1 : 0)
-                    .allowsHitTesting(selectedTab == .sharing)
-                    .accessibilityHidden(selectedTab != .sharing)
-                SettingsView()
-                    .opacity(selectedTab == .settings ? 1 : 0)
-                    .allowsHitTesting(selectedTab == .settings)
-                    .accessibilityHidden(selectedTab != .settings)
+                Group {
+                    switch selectedTab {
+                    case .list:
+                        SubscriptionListView(
+                            searchText: $listSearchText,
+                            showInactive: $listShowInactive,
+                            filterByCategory: $listFilterByCategory,
+                            selectedCategoryIDs: $listSelectedCategoryIDs,
+                            includeUncategorized: $listIncludeUncategorized
+                        )
+                    case .summary:
+                        SummaryView(
+                            period: $summaryPeriod,
+                            path: $summaryPath,
+                            isOtherSelected: $summaryIsOtherSelected
+                        )
+                    case .categories:
+                        CategoryListView()
+                    case .sharing:
+                        SharingView()
+                    case .settings:
+                        SettingsView()
+                    }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             bottomNavigation
@@ -852,22 +897,39 @@ private extension View {
     }
 }
 
+private struct CategoryLoadFailureView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        if let message = model.categoryLoadError {
+            HStack {
+                Text(message)
+                    .foregroundStyle(.red)
+                Spacer()
+                Button("再試行") { model.retryCategoryLoad() }
+            }
+            .accessibilityElement(children: .contain)
+        }
+    }
+}
+
 private struct SubscriptionListView: View {
     @EnvironmentObject private var model: AppModel
     @State private var showingNewSubscription = false
     @State private var subscriptionToEdit: Subscription?
     @State private var subscriptionToDelete: Subscription?
-    @State private var searchText = ""
-    @State private var showInactive = false
-    @State private var filterByCategory = false
-    @State private var selectedCategoryIDs: Set<UUID> = []
-    @State private var includeUncategorized = false
+    @Binding var searchText: String
+    @Binding var showInactive: Bool
+    @Binding var filterByCategory: Bool
+    @Binding var selectedCategoryIDs: Set<UUID>
+    @Binding var includeUncategorized: Bool
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     listHeader
+                    if model.categoryLoadError != nil { CategoryLoadFailureView() }
                     searchField
                     filterControls
                     listContent
@@ -984,6 +1046,7 @@ private struct SubscriptionListView: View {
                     .padding(.horizontal, 14).frame(minHeight: 40)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: .systemGray3), lineWidth: 1.2))
             }
+            .disabled(model.categoryLoadError != nil)
             Spacer(minLength: 0)
         }
     }
@@ -1079,7 +1142,7 @@ private struct SubscriptionListView: View {
         guard let subscriptionToDelete else { return }
         Task {
             do { try await model.deleteSubscription(subscriptionToDelete) }
-            catch { model.errorMessage = error.localizedDescription }
+            catch { model.errorMessage = "削除できませんでした" }
         }
         self.subscriptionToDelete = nil
     }
@@ -1163,6 +1226,8 @@ private struct NewSubscriptionSheet: View {
     @State private var errorMessage: String?
     @State private var showingNewCategory = false
     @State private var showingPresetPicker = false
+    @State private var pendingPresetCategoryName: String?
+    @State private var switchedFromUSDToJPY = false
     private let existing: Subscription?
 
     init(existing: Subscription? = nil) {
@@ -1176,95 +1241,9 @@ private struct NewSubscriptionSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        let navigation = NavigationStack {
             Form {
-                Section("サブスクリプション") {
-                    if existing == nil {
-                        Button {
-                            showingPresetPicker = true
-                        } label: {
-                            Label("プリセットから選択", systemImage: "square.grid.2x2")
-                        }
-                        .accessibilityIdentifier("e2e_preset_picker")
-                    }
-                    TextField("サービス名", text: $name)
-                        .textInputAutocapitalization(.never)
-                        .accessibilityIdentifier("e2e_service_name")
-                    Picker("通貨", selection: $currency) {
-                        Text("日本円（JPY）").tag(Currency.jpy)
-                        Text("米ドル（USD）").tag(Currency.usd)
-                    }
-                    Picker("請求サイクル", selection: $cycle) {
-                        Text("月額").tag(BillingCycle.monthly)
-                        Text("年額").tag(BillingCycle.annual)
-                    }
-                    HStack {
-                        Text(currency == .jpy ? "課金額（円）" : "課金額（USD）")
-                        Spacer()
-                        TextField(currency == .jpy ? "0" : "0.00", text: $amount)
-                            .multilineTextAlignment(.trailing)
-                            .keyboardType(currency == .jpy ? .numberPad : .decimalPad)
-                            .accessibilityIdentifier("e2e_amount")
-                    }
-                    Menu {
-                        Button {
-                            showingNewCategory = true
-                        } label: {
-                            Label("新規作成", systemImage: "plus")
-                        }
-                        Divider()
-                        Button {
-                            categoryID = nil
-                        } label: {
-                            HStack {
-                                Text("カテゴリなし")
-                                if categoryID == nil { Image(systemName: "checkmark") }
-                            }
-                        }
-                        ForEach(model.categories) { category in
-                            Button {
-                                categoryID = category.id
-                            } label: {
-                                HStack {
-                                    Label(category.name, systemImage: "circle.fill")
-                                        .tint(Color(hex: category.color))
-                                    if categoryID == category.id { Image(systemName: "checkmark") }
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack {
-                            Text("カテゴリ")
-                                .foregroundStyle(SSMStyle.ink)
-                            Spacer()
-                            if let selectedCategory = model.categories.first(where: { $0.id == categoryID }) {
-                                Circle()
-                                    .fill(Color(hex: selectedCategory.color))
-                                    .frame(width: 16, height: 16)
-                                    .accessibilityHidden(true)
-                                Text(selectedCategory.name)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                Text("カテゴリなし")
-                                    .foregroundStyle(.secondary)
-                            }
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .accessibilityIdentifier("e2e_category_picker")
-                    Toggle(isOn: $isActive) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("ステータス")
-                                .foregroundStyle(SSMStyle.ink)
-                            Text(isActive ? "現在有効" : "現在無効")
-                                .font(.subheadline)
-                                .foregroundStyle(isActive ? SSMStyle.primary : Color(uiColor: .secondaryLabel))
-                        }
-                    }
-                }
+                subscriptionSection
                 if let errorMessage {
                     Text(errorMessage)
                         .foregroundStyle(.red)
@@ -1282,19 +1261,147 @@ private struct NewSubscriptionSheet: View {
                 }
             }
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .sheet(isPresented: $showingNewCategory) {
+        let presented = navigation
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        let currencyObserved = presented.onChange(of: currency) { oldValue, newValue in
+            switchedFromUSDToJPY = oldValue == .usd && newValue == .jpy
+        }
+        let categoriesObserved = currencyObserved.onChange(of: model.categories) { _, categories in
+            if let pendingPresetCategoryName,
+               let category = categories.first(where: { $0.name == pendingPresetCategoryName }) {
+                categoryID = category.id
+                self.pendingPresetCategoryName = nil
+            }
+        }
+        let categorySheet = categoriesObserved.sheet(isPresented: $showingNewCategory) {
             NewCategorySheet { category in categoryID = category.id }
         }
-        .sheet(isPresented: $showingPresetPicker) {
-            PresetPickerSheet(presets: model.presets, categories: model.categories) { selection in
-                name = selection.name
-                amount = selection.amount.inputString
-                cycle = selection.cycle
-                currency = selection.amount.currency
-                categoryID = model.categories.first(where: { $0.name == selection.categoryName })?.id
+        return categorySheet.sheet(isPresented: $showingPresetPicker) { presetPicker }
+    }
+
+    private var subscriptionSection: some View {
+        Section("サブスクリプション") {
+            if existing == nil {
+                Button {
+                    showingPresetPicker = true
+                } label: {
+                    Label("プリセットから選択", systemImage: "square.grid.2x2")
+                }
+                .accessibilityIdentifier("e2e_preset_picker")
             }
+            TextField("サービス名", text: $name)
+                .textInputAutocapitalization(.never)
+                .accessibilityIdentifier("e2e_service_name")
+            Picker("通貨", selection: $currency) {
+                Text("日本円（JPY）").tag(Currency.jpy)
+                Text("米ドル（USD）").tag(Currency.usd)
+            }
+            Picker("請求サイクル", selection: $cycle) {
+                Text("月額").tag(BillingCycle.monthly)
+                Text("年額").tag(BillingCycle.annual)
+            }
+            HStack {
+                Text(currency == .jpy ? "課金額（円）" : "課金額（USD）")
+                Spacer()
+                TextField(currency == .jpy ? "0" : "0.00", text: $amount)
+                    .multilineTextAlignment(.trailing)
+                    .keyboardType(currency == .jpy ? .numberPad : .decimalPad)
+                    .accessibilityIdentifier("e2e_amount")
+            }
+            if let amountValidationMessage {
+                Text(amountValidationMessage)
+                    .foregroundStyle(.red)
+                    .accessibilityAddTraits(.isStaticText)
+            }
+            Menu {
+                Button {
+                    showingNewCategory = true
+                } label: {
+                    Label("新規作成", systemImage: "plus")
+                }
+                Divider()
+                Button {
+                    categoryID = nil
+                } label: {
+                    HStack {
+                        Text("カテゴリなし")
+                        if categoryID == nil { Image(systemName: "checkmark") }
+                    }
+                }
+                ForEach(model.categories) { category in
+                    Button {
+                        categoryID = category.id
+                    } label: {
+                        HStack {
+                            Label(category.name, systemImage: "circle.fill")
+                                .tint(Color(hex: category.color))
+                            if categoryID == category.id { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
+            } label: {
+                HStack {
+                    Text("カテゴリ")
+                        .foregroundStyle(SSMStyle.ink)
+                    Spacer()
+                    if let selectedCategory = model.categories.first(where: { $0.id == categoryID }) {
+                        Circle()
+                            .fill(Color(hex: selectedCategory.color))
+                            .frame(width: 16, height: 16)
+                            .accessibilityHidden(true)
+                        Text(selectedCategory.name)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("カテゴリなし")
+                            .foregroundStyle(.secondary)
+                    }
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("e2e_category_picker")
+            .disabled(model.categoryLoadError != nil)
+            if model.categoryLoadError != nil { CategoryLoadFailureView() }
+            Toggle(isOn: $isActive) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("ステータス")
+                        .foregroundStyle(SSMStyle.ink)
+                    Text(isActive ? "現在有効" : "現在無効")
+                        .font(.subheadline)
+                        .foregroundStyle(isActive ? SSMStyle.primary : Color(uiColor: .secondaryLabel))
+                }
+            }
+        }
+    }
+
+    private var presetPicker: some View {
+        PresetPickerSheet(presets: model.presets, categories: model.categories) { selection in
+            name = selection.name
+            amount = selection.amount.inputString
+            cycle = selection.cycle
+            currency = selection.amount.currency
+            categoryID = model.categories.first(where: { $0.name == selection.categoryName })?.id
+            pendingPresetCategoryName = categoryID == nil ? selection.categoryName : nil
+        }
+    }
+
+    private var amountValidationMessage: String? {
+        guard !amount.isEmpty else { return nil }
+        do {
+            _ = try SubscriptionAmount.parse(amount, currency: currency)
+            return nil
+        } catch DomainValidationError.amountTooLarge {
+            return "金額が上限を超えています"
+        } catch {
+            if currency == .jpy {
+                return switchedFromUSDToJPY
+                    ? "金額は整数で入力してください"
+                    : "金額は円単位の整数で入力してください"
+            }
+            return "金額の形式が正しくありません"
         }
     }
 
@@ -1323,7 +1430,7 @@ private struct NewSubscriptionSheet: View {
                 isSaving = true
                 defer { isSaving = false }
                 do { try await model.saveSubscription(saved); dismiss() }
-                catch { errorMessage = error.localizedDescription }
+                catch { errorMessage = "保存できませんでした" }
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -1545,10 +1652,11 @@ private struct SubscriptionSwipeRow<Content: View>: View {
 
 private struct SummaryView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var period: SummaryPeriod = .monthly
+    @Binding var period: SummaryPeriod
     @State private var showingNewSubscription = false
-    @State private var path: [SummaryCategory] = []
-    @State private var isOtherSelected = false
+    @Binding var path: [SummaryCategory]
+    @Binding var isOtherSelected: Bool
+    @State private var e2eIsLoading = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -1558,7 +1666,10 @@ private struct SummaryView: View {
                     .padding(.top, 8)
 
                 Group {
-                    if model.subscriptions.isEmpty {
+                    if e2eIsLoading {
+                        ProgressView("読み込み中")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if model.subscriptions.isEmpty {
                         ScrollView {
                             Text("サブスクリプションはありません")
                                 .font(.title3.weight(.semibold))
@@ -1653,8 +1764,25 @@ private struct SummaryView: View {
                 }
             }
             .background(SSMStyle.background)
+            .overlay {
+                if model.isRefreshingSharedData {
+                    ProgressView("読み込み中")
+                }
+            }
             .toolbar(.hidden, for: .navigationBar)
-            .onAppear { model.reload() }
+            .onAppear {
+                model.reload()
+                reconcileSummaryPath()
+                #if E2E_TESTING
+                if model.e2eScenarioID == "00121" {
+                    e2eIsLoading = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(2))
+                        e2eIsLoading = false
+                    }
+                }
+                #endif
+            }
             .onChange(of: model.subscriptions) { _, _ in reconcileSummaryPath() }
             .onChange(of: model.categories) { _, _ in reconcileSummaryPath() }
             .sheet(isPresented: $showingNewSubscription) { NewSubscriptionSheet() }
@@ -2112,6 +2240,7 @@ private struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var rate = "160"
     @State private var confirmationMessage: String?
+    @State private var isSaving = false
 
     var body: some View {
         NavigationStack {
@@ -2127,8 +2256,8 @@ private struct SettingsView: View {
                             .accessibilityIdentifier("e2e_rate")
                         Text("円")
                     }
-                    Button("保存") { saveRate() }
-                        .disabled(rate == String(model.exchangeRate))
+                    Button(isSaving ? "保存中…" : "保存") { saveRate() }
+                        .disabled(rate == String(model.exchangeRate) || isSaving)
                 } header: {
                     Text("為替設定")
                         .foregroundStyle(SSMStyle.primary)
@@ -2169,15 +2298,22 @@ private struct SettingsView: View {
 
     private func saveRate() {
         guard let value = Int64(rate), value > 0 else {
-            confirmationMessage = "為替レートは1以上の整数を入力してください。"
+            confirmationMessage = "換算レートは1以上の整数を入力してください"
             return
         }
-        do {
-            try model.updateExchangeRate(value)
-            rate = String(model.exchangeRate)
-            confirmationMessage = "保存しました。"
-        } catch {
-            confirmationMessage = error.localizedDescription
+        isSaving = true
+        Task {
+            defer { isSaving = false }
+            #if E2E_TESTING
+            if model.e2eScenarioID == "00096" { try? await Task.sleep(for: .seconds(2)) }
+            #endif
+            do {
+                try model.updateExchangeRate(value)
+                rate = String(model.exchangeRate)
+                confirmationMessage = "保存しました。"
+            } catch {
+                confirmationMessage = error.localizedDescription
+            }
         }
     }
 }

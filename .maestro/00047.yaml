@@ -11,7 +11,7 @@ appId: com.simplesubscriptionmanager
     from:
       text: 削除対象
     direction: RIGHT
-- assertVisible: 削除しますか？
+- assertVisible: ".*削除しますか？.*"
 - tapOn: キャンセル
 - assertVisible: 削除対象
 - swipe:

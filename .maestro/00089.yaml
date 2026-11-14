@@ -7,7 +7,8 @@ name: "00089 不正な換算レート"
 - tapOn:
     text: "^(開く|Open)$"
     optional: true
-- tapOn: 設定
+- tapOn:
+    id: e2e_tab_settings
 - tapOn:
     id: e2e_rate
 - eraseText

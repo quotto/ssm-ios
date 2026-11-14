@@ -7,17 +7,21 @@ name: "00117 無効のみの0円表示と0円登録"
 - tapOn:
     text: "^(開く|Open)$"
     optional: true
-- tapOn: サマリー
+- tapOn:
+    id: e2e_tab_summary
 - assertVisible: E2E無料
 - assertVisible: 0円/月
 - assertNotVisible: E2E停止
-- tapOn: 一覧
+- tapOn:
+    id: e2e_tab_list
 - assertVisible: E2E無料
 - tapOn: 無効も表示
 - assertVisible: E2E停止
 - tapOn: E2E無料
 - tapOn: 現在有効
-- tapOn: 保存
-- tapOn: サマリー
+- tapOn:
+    id: e2e_save_subscription
+- tapOn:
+    id: e2e_tab_summary
 - assertVisible: ".*0円/月.*"
 - assertNotVisible: E2E無料

@@ -14,5 +14,5 @@ name: "00124 不正な金額のライブ通知"
 - inputText: 1.5
 - assertVisible: 金額は円単位の整数で入力してください
 - assertVisible:
-    text: 保存
+    id: e2e_save_subscription
     enabled: false

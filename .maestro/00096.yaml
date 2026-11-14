@@ -7,7 +7,8 @@ name: "00096 換算レート保存中の重複防止"
 - tapOn:
     text: "^(開く|Open)$"
     optional: true
-- tapOn: 設定
+- tapOn:
+    id: e2e_tab_settings
 - tapOn:
     id: e2e_rate
 - eraseText
@@ -18,5 +19,6 @@ name: "00096 換算レート保存中の重複防止"
     enabled: false
 - assertVisible: 保存しました。
 - tapOn: 閉じる
-- tapOn: 一覧
+- tapOn:
+    id: e2e_tab_list
 - assertVisible: 一覧

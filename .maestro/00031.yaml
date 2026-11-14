@@ -15,7 +15,7 @@ appId: com.simplesubscriptionmanager
 - inputText: 動画配信
 - tapOn:
     id: e2e_save_category
-- assertVisible: 同じ名前のカテゴリ
+- assertVisible: 同じカテゴリ名が登録されています
 - tapOn:
     id: e2e_category_name
 - eraseText

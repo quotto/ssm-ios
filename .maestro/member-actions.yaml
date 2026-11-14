@@ -5,7 +5,8 @@ name: 共有メンバーの編集・削除操作を分離する
     clearState: true
     arguments:
       uiTestSharedOwner: true
-- tapOn: 共有
+- tapOn:
+    id: e2e_tab_sharing
 - assertVisible: 家族の名前を編集
 - assertVisible: 家族を共有から削除
 - tapOn: 家族を共有から削除

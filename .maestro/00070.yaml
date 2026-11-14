@@ -10,12 +10,14 @@ name: "00070 キーボード表示中の保存操作"
 - tapOn: サブスクリプションを追加
 - tapOn: サービス名
 - inputText: E2Eキーボード
-- assertVisible: 保存
+- assertVisible:
+    id: e2e_save_subscription
 - assertNotVisible: サマリー
 - tapOn: 課金額（円）
 - inputText: 100
 - assertVisible:
-    text: 保存
+    id: e2e_save_subscription
     enabled: true
-- tapOn: 保存
+- tapOn:
+    id: e2e_save_subscription
 - assertVisible: E2Eキーボード

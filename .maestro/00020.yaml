@@ -8,5 +8,8 @@ appId: com.simplesubscriptionmanager
     text: "^(開く|Open)$"
     optional: true
 - assertVisible: カテゴリの読み込みに失敗しました
+- tapOn:
+    id: e2e_preset_picker
+- tapOn: プリセットサービス
 - tapOn: 再試行
 - assertVisible: 動画配信

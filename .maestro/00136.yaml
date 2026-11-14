@@ -7,7 +7,8 @@ name: "00136 共有作成と全削除"
 - tapOn:
     text: "^(開く|Open)$"
     optional: true
-- tapOn: 共有
+- tapOn:
+    id: e2e_tab_sharing
 - assertVisible: 共有を開始
 - tapOn: 共有データの扱いを理解し、同意します
 - tapOn: 共有を開始

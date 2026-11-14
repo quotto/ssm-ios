@@ -7,7 +7,8 @@ name: "00113 サマリーの登録選択と解除"
 - tapOn:
     text: "^(開く|Open)$"
     optional: true
-- tapOn: サマリー
+- tapOn:
+    id: e2e_tab_summary
 - tapOn: 動画配信
 - assertVisible: E2E動画A
 - tapOn:
