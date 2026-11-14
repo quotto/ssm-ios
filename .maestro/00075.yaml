@@ -11,7 +11,17 @@ name: "00075 削除済みカテゴリを絞り込みから外す"
     id: e2e_category_filter
 - tapOn: E2E削除予定カテゴリ
 - assertVisible: E2E削除予定カテゴリ
-- tapOn: 一覧を更新
+- tapOn:
+    id: e2e_tab_categories
+- swipe:
+    from:
+      text: E2E削除予定カテゴリ
+    direction: LEFT
+- tapOn: 削除
+- assertVisible: ".*削除しますか？.*"
+- tapOn: 削除
+- tapOn:
+    id: e2e_tab_list
 - assertNotVisible: E2E削除予定カテゴリ
 - assertVisible: カテゴリを選択
 - tapOn: カテゴリを選択

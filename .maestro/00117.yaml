@@ -18,7 +18,8 @@ name: "00117 無効のみの0円表示と0円登録"
 - tapOn: 無効も表示
 - assertVisible: E2E停止
 - tapOn: E2E無料
-- tapOn: 現在有効
+- tapOn:
+    id: e2e_status_toggle
 - tapOn:
     id: e2e_save_subscription
 - tapOn:

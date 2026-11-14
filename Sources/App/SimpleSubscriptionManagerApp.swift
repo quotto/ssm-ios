@@ -101,8 +101,8 @@ private final class AppModel: ObservableObject {
             do {
                 #if E2E_TESTING
                 if let e2eCategoryLoadError {
-                    categories = []
                     categoryLoadError = e2eCategoryLoadError
+                    if e2eScenarioID != "00074" { categories = [] }
                 } else {
                     categories = try store.categories()
                     categoryLoadError = nil
@@ -282,6 +282,13 @@ private final class AppModel: ObservableObject {
         } catch {
             errorMessage = "E2Eシナリオの準備に失敗しました: \(error.localizedDescription)"
         }
+    }
+
+    func simulateE2ECategoryReloadFailure(_ url: URL) {
+        guard url.scheme == "ssm-e2e", url.host == "reload-categories",
+              url.pathComponents.last == "00074", e2eScenarioID == "00074" else { return }
+        e2eCategoryLoadError = "カテゴリを読み込めませんでした"
+        reload()
     }
 
     #endif
@@ -498,6 +505,7 @@ private final class AppModel: ObservableObject {
             )
         )
     }
+
     #endif
 }
 
@@ -799,6 +807,10 @@ private struct RootTabView: View {
         .onOpenURL {
             #if E2E_TESTING
             if $0.scheme == "ssm-e2e" {
+                if $0.host == "reload-categories" {
+                    model.simulateE2ECategoryReloadFailure($0)
+                    return
+                }
                 selectedTab = ["00029", "00030"].contains($0.pathComponents.last ?? "") ? .categories : .list
                 model.loadE2EScenario($0)
                 return
@@ -806,6 +818,10 @@ private struct RootTabView: View {
             #endif
             selectedTab = .sharing
             model.receiveInvitationURL($0)
+        }
+        .onChange(of: model.categories) { _, categories in
+            guard model.categoryLoadError == nil else { return }
+            listSelectedCategoryIDs.formIntersection(Set(categories.map(\.id)))
         }
         .sheet(isPresented: Binding(get: { model.pendingInvitationPreview != nil }, set: { if !$0 { model.dismissInvitation() } })) {
             if let preview = model.pendingInvitationPreview {
@@ -1374,6 +1390,7 @@ private struct NewSubscriptionSheet: View {
                         .foregroundStyle(isActive ? SSMStyle.primary : Color(uiColor: .secondaryLabel))
                 }
             }
+            .accessibilityIdentifier("e2e_status_toggle")
         }
     }
 

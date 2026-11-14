@@ -30,7 +30,7 @@
   displayFlows: [IOS-03]
 - id: "00020"
   case: カテゴリの読込エラーを解消すると、プリセットの「動画配信」が登録画面で選択される
-  displayFlows: [IOS-03]
+  displayFlows: [IOS-03, IOS-04, IOS-03]
 - id: "00024"
   case: カテゴリ候補の読込エラー時、登録画面にエラーと「再試行」が表示される
   displayFlows: [IOS-03]
@@ -111,7 +111,7 @@
   displayFlows: [IOS-01]
 - id: "00075"
   case: 削除されたカテゴリIDを絞り込みから外し「カテゴリなし」を選択しない
-  displayFlows: [IOS-01]
+  displayFlows: [IOS-01, IOS-05, IOS-01]
 - id: "00089"
   case: 不正な換算レートを入力するとエラーを示し、設定画面に留まる
   displayFlows: [IOS-01, IOS-11]

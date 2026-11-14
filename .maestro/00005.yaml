@@ -27,7 +27,8 @@ appId: com.simplesubscriptionmanager
     id: e2e_save_subscription
 - assertVisible: E2E更新
 - tapOn: E2E更新
-- tapOn: ステータス
+- tapOn:
+    id: e2e_status_toggle
 - assertVisible: 現在無効
 - tapOn:
     id: e2e_save_subscription
