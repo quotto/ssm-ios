@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Print safe step context for failed Maestro flows in Xcode Cloud logs."""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+
+def describe(command):
+    if not command:
+        return "unknown"
+    name, details = next(iter(command.items()))
+    selector = details.get("selector", {}) if isinstance(details, dict) else {}
+    value = selector.get("idRegex") or selector.get("textRegex") or ""
+    if re.search(r"https?://|token|secret|invite", value, re.IGNORECASE):
+        value = "[redacted]"
+    return f"{name} {value[:100]}".strip()
+
+
+for path in sorted(Path(sys.argv[1]).rglob("commands-*.json")):
+    try:
+        commands = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        continue
+    commands.sort(key=lambda entry: entry.get("metadata", {}).get("timestamp", 0))
+    failures = [index for index, entry in enumerate(commands)
+                if entry.get("metadata", {}).get("status") == "FAILED"]
+    for index in failures:
+        print(f"Maestro failure context: {path.name}")
+        for entry in commands[max(0, index - 4):index + 1]:
+            status = entry.get("metadata", {}).get("status", "UNKNOWN")
+            print(f"  {status}: {describe(entry.get('command', {}))}")

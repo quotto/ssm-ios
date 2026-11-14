@@ -54,15 +54,20 @@ xcodebuild build \
 
 xcrun simctl install "$simulator_id" \
   "$work_dir/Build/Products/Debug-iphonesimulator/SimpleSubscriptionManager.app"
+artifact_dir="$work_dir/maestro-artifacts"
+mkdir -p "$artifact_dir"
 xcrun simctl ui "$simulator_id" content_size accessibility-extra-large
 large_text_result=0
 MAESTRO_CLI_NO_ANALYTICS=1 maestro --device "$simulator_id" test \
+  --test-output-dir "$artifact_dir/large-text" --debug-output "$artifact_dir/large-text" \
   --format JUNIT --output "$work_dir/maestro-large-text-junit.xml" .maestro/00068.yaml || large_text_result=$?
 xcrun simctl ui "$simulator_id" content_size large
 
 regular_result=0
 MAESTRO_CLI_NO_ANALYTICS=1 maestro --device "$simulator_id" test \
+  --test-output-dir "$artifact_dir/regular" --debug-output "$artifact_dir/regular" \
   --exclude-tags large-text --format JUNIT --output "$work_dir/maestro-junit.xml" .maestro || regular_result=$?
 if (( large_text_result != 0 || regular_result != 0 )); then
+  python3 ci_scripts/print_maestro_failures.py "$artifact_dir"
   exit 1
 fi

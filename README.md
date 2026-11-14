@@ -36,7 +36,9 @@ xcodebuild test \
 SSM_E2E_SIMULATOR_ID='<試験専用SimulatorのUDID>' bash ci_scripts/run_maestro_e2e.sh
 ```
 
-Xcode Cloudでは、`main`を対象とするPull Requestの作成・更新を開始条件としたワークフローに**Build**アクションを設定する。`ci_scripts/ci_pre_xcodebuild.sh`がiPhone Simulator用E2Eビルド、Maestroの導入、49フローの実行を行う。失敗はCloudログに警告を残すが、Buildアクションは継続する。GitHub Actionsの`.github/workflows/ios.yml`はPR時のSimulatorテストとstaging配布を行い、Maestroは実行しない。Xcode CloudのワークフローとPRトリガーはApp Store ConnectまたはXcodeで設定する必要があり、リポジトリ内のスクリプトだけでは作成されない。
+Xcode Cloudでは、`main`を対象とするPull Requestの作成・更新を開始条件としたワークフローに**Build**アクションを設定する。`ci_scripts/ci_pre_xcodebuild.sh`がiPhone Simulator用E2Eビルド、Maestroの導入、49フローの実行を行う。失敗はCloudログに警告を残すが、Buildアクションは継続する。GitHub ActionsではE2Eを実行しない。Xcode CloudのワークフローとPRトリガーはApp Store ConnectまたはXcodeで設定する必要があり、リポジトリ内のスクリプトだけでは作成されない。
+
+Maestro失敗時は`ci_pre_xcodebuild.log`に失敗した操作と直前4操作の種類・固定セレクタを出力する。画面画像、コマンド履歴、MaestroログはDerivedData内の`ssm-maestro/maestro-artifacts/`へ保存する。Cloudのログには画像や入力値を出力しない。
 
 共有の実環境シナリオを実行する場合は、Xcode Cloudのシークレット環境変数`STAGING_FIREBASE_PLIST_BASE64`にstaging Firebase plistのBase64値を登録する。スクリプトはこれをバージョン管理対象外の`Config/GoogleService-Info-Staging.plist`へ復元する。staging APIの利用可否と試験データの後片付けもCloud側の運用条件とする。
 
