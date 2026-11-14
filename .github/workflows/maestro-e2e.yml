@@ -14,10 +14,15 @@ concurrency:
 
 jobs:
   maestro:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      - name: Select Xcode 26.4
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.4.app/Contents/Developer
+          xcodebuild -version
+          swift --version
       - name: Run Maestro flows
         id: maestro
         continue-on-error: true
@@ -37,4 +42,4 @@ jobs:
           retention-days: 14
       - name: Report nonblocking E2E failure
         if: steps.maestro.outcome == 'failure'
-        run: echo '::warning::Maestro E2E failed. Download the maestro-e2e artifact for screenshots, screen hierarchy, and command history.'
+        run: echo '::warning::Maestro E2E failed. Check this job log and, when present, the maestro-e2e artifact.'
