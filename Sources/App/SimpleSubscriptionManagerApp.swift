@@ -507,10 +507,16 @@ private enum E2EScenarioFixture {
     }
 
     static func seed(id: String, into store: LocalStore) throws {
-        let defaultCategoryID = try store.categories().first(where: { $0.name == "動画配信" })?.id
-
         if ["00001", "00002", "00003"].contains(id) {
             for category in try store.categories() { try store.deleteCategory(id: category.id) }
+        }
+        let defaultCategoryID: UUID?
+        if ["00001", "00002", "00003"].contains(id) {
+            defaultCategoryID = nil
+        } else if let category = try store.categories().first(where: { $0.name == "動画配信" }) {
+            defaultCategoryID = category.id
+        } else {
+            defaultCategoryID = try store.addCategory(name: "動画配信", color: "#29B6F6").id
         }
 
         if ["00004", "00020", "00137"].contains(id) {
@@ -564,6 +570,9 @@ private enum E2EScenarioFixture {
             return
         }
         if ["00042", "00044", "00075"].contains(id) {
+            if id == "00075" {
+                _ = try store.addCategory(name: "E2E削除予定カテゴリ", color: "#29B6F6")
+            }
             try add("E2E登録", yen: 1_200, categoryID: defaultCategoryID, to: store)
             try add("カテゴリなし登録", yen: 700, to: store)
             try add("無効登録", yen: 500, status: .inactive, to: store)
