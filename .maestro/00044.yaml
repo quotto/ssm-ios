@@ -9,7 +9,8 @@ appId: com.simplesubscriptionmanager
     optional: true
 - tapOn:
     id: e2e_tab_summary
-- tapOn: ".*月額合計.*"
+- tapOn:
+    id: e2e_toggle_summary_period
 - assertVisible: ".*年額合計.*"
 - setOrientation: LANDSCAPE_LEFT
 - setOrientation: PORTRAIT

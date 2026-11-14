@@ -23,4 +23,8 @@ appId: com.simplesubscriptionmanager
 - tapOn: '#FFA726'
 - tapOn:
     id: e2e_save_category
+- scrollUntilVisible:
+    element:
+      text: 動画配信追加
+    direction: DOWN
 - assertVisible: 動画配信追加

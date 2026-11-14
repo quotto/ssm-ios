@@ -10,8 +10,9 @@ name: "00093 換算レート保存失敗時の入力保持"
 - tapOn:
     id: e2e_tab_settings
 - tapOn:
+    id: e2e_clear_rate
+- tapOn:
     id: e2e_rate
-- eraseText
 - inputText: "200"
 - tapOn: 保存
 - assertVisible: 保存データを読み込めませんでした

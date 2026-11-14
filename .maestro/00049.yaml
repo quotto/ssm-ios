@@ -13,4 +13,5 @@ appId: com.simplesubscriptionmanager
     direction: RIGHT
 - tapOn: 削除
 - assertVisible: 削除できませんでした
+- tapOn: 閉じる
 - assertVisible: 削除対象

@@ -10,8 +10,9 @@ name: "00096 換算レート保存中の重複防止"
 - tapOn:
     id: e2e_tab_settings
 - tapOn:
+    id: e2e_clear_rate
+- tapOn:
     id: e2e_rate
-- eraseText
 - inputText: "200"
 - tapOn: 保存
 - assertVisible:

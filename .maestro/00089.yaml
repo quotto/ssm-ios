@@ -10,8 +10,9 @@ name: "00089 不正な換算レート"
 - tapOn:
     id: e2e_tab_settings
 - tapOn:
+    id: e2e_clear_rate
+- tapOn:
     id: e2e_rate
-- eraseText
 - inputText: "0"
 - tapOn: 保存
 - assertVisible: 換算レートは1以上の整数を入力してください

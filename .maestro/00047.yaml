@@ -12,7 +12,7 @@ appId: com.simplesubscriptionmanager
       text: 削除対象
     direction: RIGHT
 - assertVisible: ".*削除しますか？.*"
-- tapOn: キャンセル
+- tapOn: ポップアップを閉じる
 - assertVisible: 削除対象
 - swipe:
     from:

@@ -35,7 +35,8 @@ appId: com.simplesubscriptionmanager
 - assertVisible: 開発
 - tapOn:
     id: e2e_tab_categories
-- tapOn: 開発
+- tapOn:
+    id: e2e_category_row_開発
 - tapOn:
     id: e2e_category_name
 - eraseText

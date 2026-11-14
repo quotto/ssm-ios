@@ -9,6 +9,7 @@ name: "00117 無効のみの0円表示と0円登録"
     optional: true
 - tapOn:
     id: e2e_tab_summary
+- tapOn: 動画配信
 - assertVisible: E2E無料
 - assertVisible: 0円/月
 - assertNotVisible: E2E停止

@@ -8,12 +8,15 @@ name: "00070 キーボード表示中の保存操作"
     text: "^(開く|Open)$"
     optional: true
 - tapOn: サブスクリプションを追加
-- tapOn: サービス名
+- tapOn:
+    id: e2e_service_name
 - inputText: E2Eキーボード
 - assertVisible:
     id: e2e_save_subscription
 - assertNotVisible: サマリー
-- tapOn: 課金額（円）
+- hideKeyboard
+- tapOn:
+    id: e2e_amount
 - inputText: 100
 - assertVisible:
     id: e2e_save_subscription
