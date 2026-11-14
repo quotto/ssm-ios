@@ -42,10 +42,12 @@ if ! xcrun simctl list devices booted | grep -Fq "$simulator_id"; then
 fi
 xcrun simctl bootstatus "$simulator_id" -b
 
+# LicenseList's pinned build plugin cannot show its trust prompt on a CI runner.
 xcodebuild build \
   -project SimpleSubscriptionManager.xcodeproj \
   -scheme SimpleSubscriptionManager \
   -configuration Debug \
+  -skipPackagePluginValidation \
   -destination "platform=iOS Simulator,id=$simulator_id" \
   -derivedDataPath "$work_dir" \
   SSM_INFOPLIST_FILE=Config/E2E-Info.plist \
