@@ -26,6 +26,12 @@ if not paths:
                     if path.stat().st_mtime >= time.time() - 7200)
              if fallback.exists() else [])
     print(f"Maestro command artifacts not found in {sys.argv[1]}; checked {fallback}")
+    for directory in (Path(sys.argv[1]), fallback):
+        if directory.exists():
+            files = sorted(path for path in directory.rglob("*") if path.is_file())
+            print(f"Maestro artifact inventory {directory}: {len(files)} files")
+            for path in files[:20]:
+                print(f"  {path.relative_to(directory)}")
 print(f"Maestro command artifact files: {len(paths)}")
 
 for path in paths:
