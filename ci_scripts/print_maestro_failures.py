@@ -4,6 +4,7 @@
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 
@@ -18,7 +19,16 @@ def describe(command):
     return f"{name} {value[:100]}".strip()
 
 
-for path in sorted(Path(sys.argv[1]).rglob("commands-*.json")):
+paths = sorted(Path(sys.argv[1]).rglob("commands-*.json"))
+if not paths:
+    fallback = Path.home() / ".maestro" / "tests"
+    paths = (sorted(path for path in fallback.rglob("commands-*.json")
+                    if path.stat().st_mtime >= time.time() - 7200)
+             if fallback.exists() else [])
+    print(f"Maestro command artifacts not found in {sys.argv[1]}; checked {fallback}")
+print(f"Maestro command artifact files: {len(paths)}")
+
+for path in paths:
     try:
         commands = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError):
