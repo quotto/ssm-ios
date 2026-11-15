@@ -36,12 +36,17 @@ xcodebuild test \
 SSM_E2E_SIMULATOR_ID='<試験専用SimulatorのUDID>' bash ci_scripts/run_maestro_e2e.sh
 ```
 
-`main`向けPull Requestの作成・更新時にGitHub Actionsの`Maestro E2E`ワークフローが45仕様と追加の共有メンバー操作1件を実行する。失敗は警告扱いでPRの品質ゲートを失敗させない。Xcode Cloudのカスタムスクリプトは任意の試験成果物を保存できないため、E2EはGitHub Actionsで実施する。
+`main`へのマージ後、Xcode CloudがRelease/productionのArchiveをTestFlightへ配信する。配信されたビルドのコミットSHAを確認し、同じコミットをチェックアウトした試験専用SimulatorでDebug/stagingのMaestro E2Eを実行する。Maestroが検証するのは同じソースのSimulator版であり、TestFlight配信のIPAそのものではない。GitHub ActionsのE2EワークフローとPR品質ゲートは使用しない。
 
-ワークフローの`maestro-e2e-<実行番号>`成果物からJUnitレポート、失敗時のスクリーンショット、画面階層、コマンド履歴、Maestroログをダウンロードできる。Maestro失敗時はActionsログにも失敗した操作と直前4操作の種類・固定セレクタを出力する。成果物の保持期間は14日。
+```sh
+SSM_TESTFLIGHT_COMMIT='<TestFlightビルドの40桁コミットSHA>' \
+SSM_E2E_SIMULATOR_ID='<試験専用SimulatorのUDID>' \
+bash ci_scripts/run_maestro_e2e.sh
+```
 
-共有の実環境シナリオを実行する場合は、GitHub Actionsのシークレット`FIREBASE_STAGING_PLIST_BASE64`にstaging Firebase plistのBase64値を登録する。スクリプトはこれをバージョン管理対象外の`Config/GoogleService-Info-Staging.plist`へ復元する。staging APIの利用可否と試験データの後片付けも運用条件とする。
-E2E用Simulatorアプリは無署名でビルドし、開発用署名が用意されている場合だけE2E専用entitlementsを付けて署名する。共有の実環境シナリオ00136ではFirebase AuthがKeychainを使用するため、GitHub ActionsのシークレットにApple Development証明書の`.p12`をBase64化した`E2E_CERTIFICATE_BASE64`、そのパスワード`E2E_CERTIFICATE_PASSWORD`、Team ID `MM4G8YRVBB`とBundle ID `com.simplesubscriptionmanager`に一致するiOS Development provisioning profileをBase64化した`E2E_PROVISION_PROFILE_BASE64`を登録する。証明書とprofileの実データはリポジトリへ追加しない。これらが未設定の場合は無署名で実行し、00136はKeychainエラーで失敗する見込み。アドホック署名ではiOS 26.4 Simulatorが起動を拒否したため、有効な開発用署名での起動と00136の成功は未確認。スクリプトはMaestro実行前にアプリの起動を確認する。
+コミットSHAを指定した場合、スクリプトはHEADとの一致と追跡ファイルに未コミット変更がないことを確認する。JUnitレポートは`DerivedData/ssm-maestro/maestro-junit.xml`と`maestro-large-text-junit.xml`、失敗時のスクリーンショット・画面階層・Maestroログは`DerivedData/ssm-maestro/maestro-artifacts/`に残す。共有シナリオ00136にはstaging APIの利用と、バージョン管理対象外の`Config/GoogleService-Info-Staging.plist`が必要となる。
+
+00136ではFirebase AuthがKeychainを使用する。E2E用Simulatorアプリを`CODE_SIGNING_ALLOWED=YES`でビルドし、Xcode標準の「Sign to Run Locally」で署名すると、専用iOS 26.4 Simulatorで成功した。完全に無署名のビルドではKeychainエラー`-34018`になった。Simulator版の署名にApp Store Connect APIキーは不要。スクリプトは署名を検証し、Maestro実行前にアプリを一度起動する。
 
 XcodeのDebug構成はstaging、Release構成はproductionを使用する。環境ごとのAPI origin、招待URL origin、Firebase project IDは `Config/` のxcconfigで管理し、アプリのBundle IDはXcodeプロジェクトのアプリターゲットに設定する。ローカルビルドではFirebase Consoleから取得した環境別plistを `Config/GoogleService-Info-Staging.plist` と `Config/GoogleService-Info-Production.plist` に配置する。この2ファイルはgitignore対象であり、リポジトリへコミットしない。ビルド時にAPP_ENVに対応するファイルをアプリへ `GoogleService-Info.plist` としてコピーする。
 
@@ -51,6 +56,6 @@ iOS Universal Linksは `Config/Staging.entitlements` と `Config/Production.enti
 
 バージョンは `メジャー.マイナー.ビルド番号` とする。メジャー・マイナーの手動変更は `Config/Version.xcconfig` で行う。ローカルの初期値は `1.0.0`、CIでは各サービスのビルド番号をパッチに使用する。
 
-PR時のGitHub Actionsとmainマージ後のXcode Cloud/TestFlight設定・採番方法は [`docs/ci-cd.md`](docs/ci-cd.md) を参照する。
+Xcode Cloud/TestFlightの設定、採番、配信コミットでのE2E手順は [`docs/ci-cd.md`](docs/ci-cd.md) を参照する。
 
 オープンソースライセンス一覧は、XcodeのSwift Package依存に追加したLicenseListのビルドプラグインがビルド時に依存パッケージのライセンスファイルから生成し、アプリへ組み込む。設定画面からLicenseListのSwiftUI画面へ遷移する。`-clonedSourcePackagesDirPath`で標準外のSourcePackagesディレクトリを使うビルドでは、同じ絶対パスを`PLL_SOURCE_PACKAGES_PATH`にも設定する。
