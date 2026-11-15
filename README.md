@@ -24,7 +24,7 @@ xcodebuild test \
 
 ## Maestro E2Eテスト
 
-画面・UIテストの一覧は[テスト仕様書](docs/tests/e2e-specification.yaml)で管理する。対象はAndroid側の画面・UIテスト49件に対応するiOSのMaestroフローで、`data/`・`network/`・`sync/`の統合テストは含めない。[検証状況と既知の未達項目](docs/tests/e2e-status.md)も参照する。
+画面・UIテストの一覧は[テスト仕様書](docs/tests/e2e-specification.yaml)で管理する。対象はAndroid側の画面・UIテスト49件からVoiceOver関連の4件（00040、00051、00124、00133）を除いた45件に対応するiOSのMaestroフローで、`data/`・`network/`・`sync/`の統合テストは含めない。[検証状況と既知の未達項目](docs/tests/e2e-status.md)も参照する。
 
 - 新しい対象テストを追加するときは、仕様書のルート配列に未使用の5桁`id`、日本語の`case`、実際に遷移する順のiOS画面IDを記した`displayFlows`を追加し、対応する`.maestro/<id>.yaml`の先頭に同じIDを`# テスト仕様ID: 00138`のように記載する。画面IDは[画面定義書](docs/page-specification.md)を参照し、画面遷移がないテストは`displayFlows: []`とする。
 - 既存テストの操作・期待結果・画面遷移を変えたときは、対応する`case`・`displayFlows`も同じ変更で更新する。テストを削除するときは対応する仕様も削除し、他のIDは振り直さない。
@@ -36,7 +36,7 @@ xcodebuild test \
 SSM_E2E_SIMULATOR_ID='<試験専用SimulatorのUDID>' bash ci_scripts/run_maestro_e2e.sh
 ```
 
-`main`向けPull Requestの作成・更新時にGitHub Actionsの`Maestro E2E`ワークフローが49フローを実行する。失敗は警告扱いでPRの品質ゲートを失敗させない。Xcode Cloudのカスタムスクリプトは任意の試験成果物を保存できないため、E2EはGitHub Actionsで実施する。
+`main`向けPull Requestの作成・更新時にGitHub Actionsの`Maestro E2E`ワークフローが45仕様と追加の共有メンバー操作1件を実行する。失敗は警告扱いでPRの品質ゲートを失敗させない。Xcode Cloudのカスタムスクリプトは任意の試験成果物を保存できないため、E2EはGitHub Actionsで実施する。
 
 ワークフローの`maestro-e2e-<実行番号>`成果物からJUnitレポート、失敗時のスクリーンショット、画面階層、コマンド履歴、Maestroログをダウンロードできる。Maestro失敗時はActionsログにも失敗した操作と直前4操作の種類・固定セレクタを出力する。成果物の保持期間は14日。
 

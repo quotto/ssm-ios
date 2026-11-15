@@ -11,6 +11,15 @@ appId: com.simplesubscriptionmanager
     id: e2e_tab_sharing
 - assertVisible: 利用規約
 - tapOn: 利用規約
+- tapOn:
+    text: あとで設定
+    optional: true
+- tapOn:
+    text: 現在のデフォルトをそのまま使用
+    optional: true
+- tapOn:
+    text: 閉じる
+    optional: true
 - assertVisible: 利用規約
 - launchApp:
     stopApp: false

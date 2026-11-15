@@ -84,7 +84,19 @@ private final class AppModel: ObservableObject {
     init() {
         do {
             #if E2E_TESTING
+            #if targetEnvironment(simulator)
+            let usesSharedOwnerUITestFixture = ProcessInfo.processInfo.arguments.contains("uiTestSharedOwner")
+                || UserDefaults.standard.bool(forKey: "uiTestSharedOwner")
+            if usesSharedOwnerUITestFixture {
+                let fixtureStore = try LocalStore(inMemory: true)
+                try fixtureStore.replaceSharedSnapshot(Self.sharedOwnerUITestSnapshot(), replacingLocalData: true)
+                store = fixtureStore
+            } else {
+                store = try LocalStore(storeURL: E2EScenarioFixture.storeURL())
+            }
+            #else
             store = try LocalStore(storeURL: E2EScenarioFixture.storeURL())
+            #endif
             #else
             #if targetEnvironment(simulator)
             // Keep this fixture off physical devices and avoid touching shared API state in UI regression tests.
@@ -100,6 +112,14 @@ private final class AppModel: ObservableObject {
             store = initializedStore
             #endif
             reload()
+            #if E2E_TESTING
+            #if targetEnvironment(simulator)
+            if usesSharedOwnerUITestFixture {
+                sharingRuntimeReady = true
+                return
+            }
+            #endif
+            #endif
             #if !E2E_TESTING
             #if targetEnvironment(simulator)
             if usesSharedOwnerUITestFixture {
@@ -664,11 +684,6 @@ private enum E2EScenarioFixture {
             try add("E2E登録", yen: 1_200, categoryID: category.id, to: store)
             return
         }
-        if id == "00133" {
-            let prefix = "E2E長いサービス"
-            try add(prefix + String(repeating: "長", count: 88 - prefix.count), yen: 1_200, categoryID: defaultCategoryID, to: store)
-            return
-        }
         if id == "00117" {
             try add("E2E無料", yen: 0, categoryID: defaultCategoryID, to: store)
             try add("E2E停止", yen: 500, status: .inactive, to: store)
@@ -722,7 +737,7 @@ private enum E2EScenarioFixture {
             try add("E2E登録", yen: 1_200, categoryID: oldCategory.id, to: store)
             return
         }
-        if ["00047", "00048", "00049", "00050", "00051"].contains(id) {
+        if ["00047", "00048", "00049", "00050"].contains(id) {
             try add("削除対象", yen: 1_200, categoryID: defaultCategoryID, to: store)
             return
         }
@@ -738,7 +753,7 @@ private enum E2EScenarioFixture {
             try add("有効サービス", yen: 1_200, categoryID: defaultCategoryID, to: store)
             return
         }
-        if ["00011", "00025", "00029", "00030", "00040", "00047", "00048", "00049", "00050", "00051", "00060", "00062", "00066", "00067"].contains(id) {
+        if ["00011", "00025", "00029", "00030", "00047", "00048", "00049", "00050", "00060", "00062", "00066", "00067"].contains(id) {
             try add("E2E登録", yen: 1_200, categoryID: defaultCategoryID, to: store)
         }
     }

@@ -1,20 +1,21 @@
 # Maestro E2Eの検証状況
 
-Androidの画面・UI仕様49件に対応するiOSの仕様IDとMaestroフローを用意した。`main`向けPull RequestのGitHub ActionsでE2E専用ビルドを実行し、JUnit、スクリーンショット、画面階層、Maestroログを14日間保存する。依頼に従い、E2E失敗は警告扱いとする。
+Androidの画面・UI仕様49件からVoiceOver関連の00040、00051、00124、00133を除いた45件に対応するiOSの仕様IDとMaestroフローを用意した。追加の共有メンバー操作を含めて46フローを実行する。`main`向けPull RequestのGitHub ActionsでE2E専用ビルドを実行し、JUnit、スクリーンショット、画面階層、Maestroログを14日間保存する。依頼に従い、E2E失敗は警告扱いとする。
 
-[CI実行 #7](https://github.com/quotto/ssm-ios/actions/runs/43662835058)ではAndroid対応の49仕様中42件成功、7件失敗した。[CI実行 #8](https://github.com/quotto/ssm-ios/actions/runs/43665579409)はGitHub Actionsの支払いまたは利用上限でジョブ開始前に停止し、テスト結果はない。
+[CI実行 #7](https://github.com/quotto/ssm-ios/actions/runs/43662835058)ではVoiceOver関連を削除する前の49仕様中42件成功、7件失敗した。[CI実行 #8](https://github.com/quotto/ssm-ios/actions/runs/43665579409)と[CI実行 #9](https://github.com/quotto/ssm-ios/actions/runs/43671699707)はGitHub Actionsの支払いまたは利用上限でジョブ開始前に停止し、テスト結果はない。
 
-2026年11月15日に最新ビルドを専用iOS 26.4 Simulatorでローカル実行した。文字サイズ拡大の00068を含む全50フロー中45件成功、5件失敗した。Android対応の49仕様では45件成功、4件失敗（00008、00040、00051、00136）。追加の共有メンバー操作も失敗した。00005、00042、00067は通し実行で成功した。00008はSafari初回ガイドに遮られて通し実行で失敗した後、ガイドを閉じる手順を追加して既使用Simulatorで単独成功した。未使用Simulatorでの再検証は容量不足で中断した。
+2026年11月15日にstaging Firebase設定を含むE2E用ビルドを専用iOS 26.4 Simulatorでローカル実行した。VoiceOver関連4件の削除後、46フロー中43件成功、3件失敗（00007、00008、00136）。追加の共有メンバー操作は、E2Eビルドで共有済みUIデータを使えるようにして通し実行で成功した。00007と00008はSafariの初回案内を閉じる手順の追加後、それぞれ未使用Simulatorで単独成功した。これらの修正後の通し実行は未実施である。
 
 ## 未確認・制約
 
 | 仕様ID | 現状 |
 | --- | --- |
-| 00040, 00051, 00124 | Maestroの可視テキスト検査ではVoiceOverのカスタム操作、初期フォーカス、ライブ通知そのものを検証できない。実機でのVoiceOver補助検証が必要。 |
 | 00044, 00067 | Androidの画面再作成に相当するViewの破棄・再生成は回転操作だけでは保証されない。00067の回転後復帰はローカル実行で成功した。 |
 | 00048 | 削除処理中の表示と重複操作防止を追加し、実行 #5 で成功した。 |
-| 00136、共有メンバー操作 | ローカルにはstaging Firebase設定がなく共有APIを検証できない。CI実行 #7 では無署名SimulatorアプリのFirebase AuthがKeychainで`-34018`を返した。Keychainアクセスグループをad hoc署名で注入するとiOS 26.4 Simulatorがアプリ起動を拒否することをローカルで再現した。有効な開発用署名での検証が必要。 |
-| 00008 | Safari初回ガイドを閉じる手順の追加後、既使用Simulatorで成功。未使用Simulatorでは容量不足により未確認。 |
+| 00136 | staging Firebase plistがアプリに入ったことを確認したが、無署名SimulatorアプリのFirebase AuthがKeychainで`-34018`を返し、共有作成に進めない。Keychainアクセスグループをad hoc署名で注入するとiOS 26.4 Simulatorがアプリ起動を拒否することも再現した。有効な開発用署名での検証が必要。 |
+| 00007、00008 | Safariの初回案内を閉じる手順の追加後、それぞれ未使用Simulatorで単独成功。修正後の通し実行は未実施。 |
+
+VoiceOver関連の4仕様とMaestroフローは依頼に従って削除した。これらのアクセシビリティ要件自体は変更していない。
 
 00006はE2E専用の隔離DBと管理ディレクトリについて、実際のバックアップ除外属性と`.log`ファイル数をアプリで計算し、Maestroで結果を確認する。通常利用データのディレクトリは試験で開かない。
 
