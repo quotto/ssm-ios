@@ -54,8 +54,14 @@ xcodebuild build \
   SSM_E2E_COMPILATION_CONDITIONS=E2E_TESTING \
   CODE_SIGNING_ALLOWED=NO
 
-xcrun simctl install "$simulator_id" \
-  "$work_dir/Build/Products/Debug-iphonesimulator/SimpleSubscriptionManager.app"
+app_path="$work_dir/Build/Products/Debug-iphonesimulator/SimpleSubscriptionManager.app"
+# Firebase Auth saves its anonymous user in Keychain, which needs an access-group entitlement.
+/usr/bin/codesign --force --sign - --entitlements Config/E2E.entitlements "$app_path"
+/usr/bin/codesign --verify "$app_path"
+/usr/bin/codesign -d --entitlements :- "$app_path" > "$work_dir/e2e-signed-entitlements.plist" 2>/dev/null
+test "$(/usr/libexec/PlistBuddy -c 'Print :keychain-access-groups:0' "$work_dir/e2e-signed-entitlements.plist")" = \
+  'MM4G8YRVBB.com.simplesubscriptionmanager'
+xcrun simctl install "$simulator_id" "$app_path"
 artifact_dir="$work_dir/maestro-artifacts"
 mkdir -p "$artifact_dir"
 xcrun simctl ui "$simulator_id" content_size accessibility-extra-large

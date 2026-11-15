@@ -23,12 +23,12 @@ appId: com.simplesubscriptionmanager
 - tapOn: 年額
 - tapOn:
     id: e2e_category_picker
-- tapOn: 動画配信
-- assertVisible: "カテゴリ、動画配信"
+- tapOn: AIアシスタント
+- assertVisible: "カテゴリ、AIアシスタント"
 - setOrientation: LANDSCAPE_LEFT
 - setOrientation: PORTRAIT
 - assertVisible: 入力保持
 - assertVisible: '12.34'
 - assertVisible: 米ドル（USD）
 - assertVisible: 年額
-- assertVisible: 動画配信
+- assertVisible: AIアシスタント

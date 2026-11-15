@@ -706,6 +706,10 @@ private enum E2EScenarioFixture {
                     category = try store.addCategory(name: "AIアシスタント", color: "#29B6F6")
                 }
                 try add("AI登録", yen: 900, categoryID: category.id, to: store)
+                guard let cloud = try store.categories().first(where: { $0.name == "クラウドストレージ" }) else {
+                    throw LocalStoreError.corruptedStore
+                }
+                try add("クラウド登録", yen: 600, categoryID: cloud.id, to: store)
             }
             return
         }

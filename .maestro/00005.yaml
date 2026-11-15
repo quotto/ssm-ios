@@ -56,9 +56,8 @@ appId: com.simplesubscriptionmanager
 - tapOn:
     id: e2e_tab_list
 - swipe:
-    from: {text: E2E更新}
-    direction: RIGHT
-- tapOn: 削除
+    start: "15%, 20%"
+    end: "90%, 20%"
 - assertVisible: ".*削除しますか？.*"
 - tapOn: 削除
 - assertNotVisible: E2E更新
