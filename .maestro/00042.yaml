@@ -22,5 +22,8 @@ appId: com.simplesubscriptionmanager
 - assertVisible: カテゴリ 3
 - tapOn:
     id: e2e_category_filter
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
 - tapOn: カテゴリ絞り込みを解除
 - assertVisible: カテゴリ

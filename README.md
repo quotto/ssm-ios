@@ -41,7 +41,7 @@ SSM_E2E_SIMULATOR_ID='<試験専用SimulatorのUDID>' bash ci_scripts/run_maestr
 ワークフローの`maestro-e2e-<実行番号>`成果物からJUnitレポート、失敗時のスクリーンショット、画面階層、コマンド履歴、Maestroログをダウンロードできる。Maestro失敗時はActionsログにも失敗した操作と直前4操作の種類・固定セレクタを出力する。成果物の保持期間は14日。
 
 共有の実環境シナリオを実行する場合は、GitHub Actionsのシークレット`FIREBASE_STAGING_PLIST_BASE64`にstaging Firebase plistのBase64値を登録する。スクリプトはこれをバージョン管理対象外の`Config/GoogleService-Info-Staging.plist`へ復元する。staging APIの利用可否と試験データの後片付けも運用条件とする。
-GitHub ActionsではFirebase匿名認証のKeychain保存を検証するため、E2E用Simulatorアプリを`Config/E2E.entitlements`のアクセスグループ付きでアドホック署名する。
+E2E用Simulatorアプリは無署名でビルドする。Keychainアクセスグループをアドホック署名で付けるとiOS 26.4 Simulatorでアプリ起動が拒否されるため、共有の実環境シナリオは有効な開発用署名を用意するまで未検証となる。実行前にアプリを一度起動し、起動不能なビルドで全フローが失敗し続けることを防ぐ。
 
 XcodeのDebug構成はstaging、Release構成はproductionを使用する。環境ごとのAPI origin、招待URL origin、Firebase project IDは `Config/` のxcconfigで管理し、アプリのBundle IDはXcodeプロジェクトのアプリターゲットに設定する。ローカルビルドではFirebase Consoleから取得した環境別plistを `Config/GoogleService-Info-Staging.plist` と `Config/GoogleService-Info-Production.plist` に配置する。この2ファイルはgitignore対象であり、リポジトリへコミットしない。ビルド時にAPP_ENVに対応するファイルをアプリへ `GoogleService-Info.plist` としてコピーする。
 

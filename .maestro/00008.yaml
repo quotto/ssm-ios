@@ -12,7 +12,11 @@ appId: com.simplesubscriptionmanager
 - assertVisible: プライバシーポリシー
 - tapOn: プライバシーポリシー
 - tapOn:
-    point: "50%, 40%"
+    text: 現在のデフォルトをそのまま使用
+    optional: true
+- tapOn:
+    text: 閉じる
+    optional: true
 - assertVisible: プライバシーポリシー
 - launchApp:
     stopApp: false
