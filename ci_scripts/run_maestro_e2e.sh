@@ -2,18 +2,6 @@
 set -euo pipefail
 cd "${CI_PRIMARY_REPOSITORY_PATH:-$(dirname "$0")/..}"
 
-if [[ -n "${SSM_TESTFLIGHT_COMMIT:-}" ]]; then
-  if [[ ! "$SSM_TESTFLIGHT_COMMIT" =~ ^[0-9a-f]{40}$ ]] ||
-     [[ "$(git rev-parse HEAD)" != "$SSM_TESTFLIGHT_COMMIT" ]]; then
-    echo 'The checkout does not match SSM_TESTFLIGHT_COMMIT.' >&2
-    exit 1
-  fi
-  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
-    echo 'Tracked files must be clean when testing a TestFlight commit.' >&2
-    exit 1
-  fi
-fi
-
 work_dir="${SSM_E2E_DERIVED_DATA_PATH:-${CI_DERIVED_DATA_PATH:-$PWD/DerivedData}/ssm-maestro}"
 mkdir -p "$work_dir"
 
@@ -38,6 +26,23 @@ if ! command -v maestro >/dev/null 2>&1; then
 fi
 
 simulator_id="${SSM_E2E_SIMULATOR_ID:-}"
+if [[ -z "$simulator_id" && "${CI_XCODE_CLOUD:-}" == "TRUE" ]]; then
+  simulator_id="$(xcrun simctl list devices available --json | python3 -c '
+import json, re, sys
+data = json.load(sys.stdin)["devices"]
+candidates = []
+for runtime, devices in data.items():
+    match = re.search(r"iOS-(\d+)(?:-(\d+))?", runtime)
+    if not match or int(match.group(1)) < 18:
+        continue
+    version = (int(match.group(1)), int(match.group(2) or 0))
+    candidates.extend((version, device["udid"]) for device in devices
+                      if device.get("isAvailable") and "iPhone" in device.get("name", ""))
+if not candidates:
+    raise SystemExit("No available iPhone Simulator (iOS 18 or later)")
+print(max(candidates)[1])
+')"
+fi
 : "${simulator_id:?Set SSM_E2E_SIMULATOR_ID to a dedicated iPhone Simulator UDID for local runs.}"
 if ! xcrun simctl list devices booted | grep -Fq "$simulator_id"; then
   xcrun simctl boot "$simulator_id"

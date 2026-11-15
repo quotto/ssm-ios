@@ -1,6 +1,6 @@
 # Maestro E2Eの検証状況
 
-Androidの画面・UI仕様49件からVoiceOver関連の00040、00051、00124、00133を除いた45件に対応するiOSの仕様IDとMaestroフローを用意した。追加の共有メンバー操作を含めて46フローを実行する。TestFlight配信後、そのビルドと同じコミットのDebug/staging Simulator版をローカルのMaestroで検証する。JUnit、スクリーンショット、画面階層、Maestroログはローカルの`DerivedData/ssm-maestro/`に保存する。PR品質ゲートは設けない。
+Androidの画面・UI仕様49件からVoiceOver関連の00040、00051、00124、00133を除いた45件に対応するiOSの仕様IDとMaestroフローを用意した。追加の共有メンバー操作を含めて46フローを実行する。`main`向けPull Requestの作成・更新時にXcode CloudのSimulator BuildアクションからMaestroを起動する。失敗はBuildログに警告を記録し、PR品質ゲートは設けない。JUnitとデバッグファイルはローカル実行では`DerivedData/ssm-maestro/`に保存するが、Xcode Cloudのダウンロード成果物には含まれない。
 
 [CI実行 #7](https://github.com/quotto/ssm-ios/actions/runs/43662835058)ではVoiceOver関連を削除する前の49仕様中42件成功、7件失敗した。[CI実行 #8](https://github.com/quotto/ssm-ios/actions/runs/43665579409)と[CI実行 #9](https://github.com/quotto/ssm-ios/actions/runs/43671699707)はGitHub Actionsの支払いまたは利用上限でジョブ開始前に停止し、テスト結果はない。
 
@@ -12,7 +12,7 @@ Androidの画面・UI仕様49件からVoiceOver関連の00040、00051、00124、
 | --- | --- |
 | 00044, 00067 | Androidの画面再作成に相当するViewの破棄・再生成は回転操作だけでは保証されない。00067の回転後復帰はローカル実行で成功した。 |
 | 00048 | 削除処理中の表示と重複操作防止を追加し、実行 #5 で成功した。 |
-| 00136 | 完全に無署名のSimulatorアプリではFirebase AuthがKeychainで`-34018`を返した。Xcode標準の「Sign to Run Locally」で署名したビルドでは、APIキーなしで共有作成と全削除がiOS 26.4 Simulatorで単独成功し、その後の通し実行でも成功した。TestFlight配信コミットでの再実行は未実施。 |
+| 00136 | 完全に無署名のSimulatorアプリではFirebase AuthがKeychainで`-34018`を返した。Xcode標準の「Sign to Run Locally」で署名したビルドでは、APIキーなしで共有作成と全削除がiOS 26.4 Simulatorで単独成功し、その後の通し実行でも成功した。Xcode CloudのPR向け実行では未検証。 |
 | 00007、00008 | Safariの初回案内を閉じる手順の追加後、それぞれ単独成功し、修正後の通し実行でも成功した。 |
 
 VoiceOver関連の4仕様とMaestroフローは依頼に従って削除した。これらのアクセシビリティ要件自体は変更していない。

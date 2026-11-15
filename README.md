@@ -36,15 +36,9 @@ xcodebuild test \
 SSM_E2E_SIMULATOR_ID='<試験専用SimulatorのUDID>' bash ci_scripts/run_maestro_e2e.sh
 ```
 
-`main`へのマージ後、Xcode CloudがRelease/productionのArchiveをTestFlightへ配信する。配信されたビルドのコミットSHAを確認し、同じコミットをチェックアウトした試験専用SimulatorでDebug/stagingのMaestro E2Eを実行する。Maestroが検証するのは同じソースのSimulator版であり、TestFlight配信のIPAそのものではない。GitHub ActionsのE2EワークフローとPR品質ゲートは使用しない。
+`main`向けPull Requestの作成・更新時に、Xcode Cloudの`Test` WorkflowでiOS SimulatorのBuildアクションを実行する。`ci_scripts/ci_pre_xcodebuild.sh`がこのアクションの前にMaestro E2Eを起動する。失敗はビルドログに警告として記録し、PR品質ゲートにはしない。GitHub ActionsのE2Eワークフローは使用しない。
 
-```sh
-SSM_TESTFLIGHT_COMMIT='<TestFlightビルドの40桁コミットSHA>' \
-SSM_E2E_SIMULATOR_ID='<試験専用SimulatorのUDID>' \
-bash ci_scripts/run_maestro_e2e.sh
-```
-
-コミットSHAを指定した場合、スクリプトはHEADとの一致と追跡ファイルに未コミット変更がないことを確認する。JUnitレポートは`DerivedData/ssm-maestro/maestro-junit.xml`と`maestro-large-text-junit.xml`、失敗時のスクリーンショット・画面階層・Maestroログは`DerivedData/ssm-maestro/maestro-artifacts/`に残す。共有シナリオ00136にはstaging APIの利用と、バージョン管理対象外の`Config/GoogleService-Info-Staging.plist`が必要となる。
+Xcode Cloudのカスタムスクリプトが作るJUnitレポート、スクリーンショット、画面階層、Maestroログはダウンロード可能な成果物に含まれない。失敗時はBuildログのMaestro出力と失敗操作の概要を確認する。ローカル実行では`DerivedData/ssm-maestro/`にこれらのファイルを残せる。共有シナリオ00136にはstaging APIと`Config/GoogleService-Info-Staging.plist`が必要で、Xcode CloudではWorkflowのFirebase環境変数からplistを復元する。
 
 00136ではFirebase AuthがKeychainを使用する。E2E用Simulatorアプリを`CODE_SIGNING_ALLOWED=YES`でビルドし、Xcode標準の「Sign to Run Locally」で署名すると、専用iOS 26.4 Simulatorで成功した。完全に無署名のビルドではKeychainエラー`-34018`になった。Simulator版の署名にApp Store Connect APIキーは不要。スクリプトは署名を検証し、Maestro実行前にアプリを一度起動する。
 
@@ -56,6 +50,6 @@ iOS Universal Linksは `Config/Staging.entitlements` と `Config/Production.enti
 
 バージョンは `メジャー.マイナー.ビルド番号` とする。メジャー・マイナーの手動変更は `Config/Version.xcconfig` で行う。ローカルの初期値は `1.0.0`、CIでは各サービスのビルド番号をパッチに使用する。
 
-Xcode Cloud/TestFlightの設定、採番、配信コミットでのE2E手順は [`docs/ci-cd.md`](docs/ci-cd.md) を参照する。
+Xcode CloudのPR向けE2Eとmain向けTestFlightの設定・採番方法は [`docs/ci-cd.md`](docs/ci-cd.md) を参照する。
 
 オープンソースライセンス一覧は、XcodeのSwift Package依存に追加したLicenseListのビルドプラグインがビルド時に依存パッケージのライセンスファイルから生成し、アプリへ組み込む。設定画面からLicenseListのSwiftUI画面へ遷移する。`-clonedSourcePackagesDirPath`で標準外のSourcePackagesディレクトリを使うビルドでは、同じ絶対パスを`PLL_SOURCE_PACKAGES_PATH`にも設定する。
