@@ -10,11 +10,15 @@ appId: com.simplesubscriptionmanager
 - tapOn:
     id: e2e_category_filter
 - tapOn: 動画配信
+- tapOn:
+    id: e2e_category_filter
 - tapOn: AIアシスタント
 - assertVisible: カテゴリ 2
-- tapOn: カテゴリ 2
+- tapOn:
+    id: e2e_category_filter
 - tapOn: カテゴリなし
 - assertVisible: カテゴリ 3
-- tapOn: カテゴリ 3
+- tapOn:
+    id: e2e_category_filter
 - tapOn: カテゴリ絞り込みを解除
 - assertVisible: カテゴリ

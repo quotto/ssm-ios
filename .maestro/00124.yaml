@@ -11,7 +11,8 @@ name: "00124 不正な金額のライブ通知"
 - tapOn:
     id: e2e_service_name
 - inputText: E2E入力検証
-- hideKeyboard
+- tapOn:
+    id: e2e_done_editing
 - tapOn:
     id: e2e_amount
 - inputText: 1.5

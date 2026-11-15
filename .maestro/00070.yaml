@@ -14,7 +14,8 @@ name: "00070 キーボード表示中の保存操作"
 - assertVisible:
     id: e2e_save_subscription
 - assertNotVisible: サマリー
-- hideKeyboard
+- tapOn:
+    id: e2e_done_editing
 - tapOn:
     id: e2e_amount
 - inputText: 100

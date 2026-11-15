@@ -13,6 +13,8 @@ appId: com.simplesubscriptionmanager
 - eraseText
 - inputText: 変更
 - tapOn:
+    id: e2e_done_editing
+- tapOn:
     id: e2e_save_category
 - assertVisible: 競合
 - assertVisible: 変更

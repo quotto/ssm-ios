@@ -1342,6 +1342,8 @@ private struct NewSubscriptionSheet: View {
     @State private var pendingPresetCategoryName: String?
     @State private var switchedFromUSDToJPY = false
     @State private var originalCategoryName: String?
+    @FocusState private var focusedField: SubscriptionField?
+    private enum SubscriptionField: Hashable { case name, amount }
     private let existing: Subscription?
 
     init(existing: Subscription? = nil) {
@@ -1378,6 +1380,11 @@ private struct NewSubscriptionSheet: View {
                             .disabled(!canSave || isSaving)
                             .accessibilityIdentifier("e2e_save_subscription")
                     }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完了") { focusedField = nil }
+                        .accessibilityIdentifier("e2e_done_editing")
                 }
             }
         }
@@ -1425,6 +1432,7 @@ private struct NewSubscriptionSheet: View {
             }
             TextField("サービス名", text: $name)
                 .textInputAutocapitalization(.never)
+                .focused($focusedField, equals: .name)
                 .accessibilityIdentifier("e2e_service_name")
             Picker("通貨", selection: $currency) {
                 Text("日本円（JPY）").tag(Currency.jpy)
@@ -1440,6 +1448,7 @@ private struct NewSubscriptionSheet: View {
                 TextField(currency == .jpy ? "0" : "0.00", text: $amount)
                     .multilineTextAlignment(.trailing)
                     .keyboardType(currency == .jpy ? .numberPad : .decimalPad)
+                    .focused($focusedField, equals: .amount)
                     .accessibilityIdentifier("e2e_amount")
             }
             if let amountValidationMessage {
@@ -1498,16 +1507,18 @@ private struct NewSubscriptionSheet: View {
             .accessibilityIdentifier("e2e_category_picker")
             .disabled(model.categoryLoadError != nil)
             if model.categoryLoadError != nil { CategoryLoadFailureView() }
-            Toggle(isOn: $isActive) {
+            HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("ステータス")
-                        .foregroundStyle(SSMStyle.ink)
+                    Text("ステータス").foregroundStyle(SSMStyle.ink)
                     Text(isActive ? "現在有効" : "現在無効")
                         .font(.subheadline)
                         .foregroundStyle(isActive ? SSMStyle.primary : Color(uiColor: .secondaryLabel))
                 }
+                Spacer()
+                Toggle("ステータス", isOn: $isActive)
+                    .labelsHidden()
+                    .accessibilityIdentifier("e2e_status_toggle")
             }
-            .accessibilityIdentifier("e2e_status_toggle")
         }
     }
 
@@ -1811,11 +1822,14 @@ private struct SummaryView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if model.subscriptions.isEmpty {
                         ScrollView {
-                            Text("サブスクリプションはありません")
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(SSMStyle.ink)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity, minHeight: 300)
+                            VStack(spacing: 20) {
+                                Text("サブスクリプションはありません")
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(SSMStyle.ink)
+                                Button("サブスクリプションを追加") { showingNewSubscription = true }
+                                    .buttonStyle(.borderedProminent)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 300)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .sharedRefreshable(enabled: model.sharingWorkspaceID != nil) {
@@ -2487,6 +2501,8 @@ private struct CategoryListView: View {
                             Circle().fill(Color(hex: category.color)).frame(width: 18, height: 18)
                             Text(category.name)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("e2e_category_row_\(category.name)")
@@ -2561,6 +2577,7 @@ private struct NewCategorySheet: View {
     @State private var showingLatestCategory = false
     @State private var wasDeleted = false
     @State private var editingOriginal: SubscriptionCore.Category?
+    @FocusState private var isNameFocused: Bool
     private let existing: SubscriptionCore.Category?
     private let onCreated: ((SubscriptionCore.Category) -> Void)?
 
@@ -2578,6 +2595,7 @@ private struct NewCategorySheet: View {
         NavigationStack {
             Form {
                 TextField("カテゴリ名", text: $name)
+                    .focused($isNameFocused)
                     .accessibilityIdentifier("e2e_category_name")
                 Section("色") {
                     LazyVGrid(columns: columns, spacing: 14) {
@@ -2609,6 +2627,11 @@ private struct NewCategorySheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(isSaving ? "保存中…" : "保存", action: save).disabled(name.isEmpty || isSaving || wasDeleted)
                         .accessibilityIdentifier("e2e_save_category")
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完了") { isNameFocused = false }
+                        .accessibilityIdentifier("e2e_done_editing")
                 }
             }
         }

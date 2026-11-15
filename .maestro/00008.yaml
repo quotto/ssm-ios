@@ -12,8 +12,7 @@ appId: com.simplesubscriptionmanager
 - assertVisible: プライバシーポリシー
 - tapOn: プライバシーポリシー
 - tapOn:
-    text: "^(Close|閉じる)$"
-    optional: true
+    point: "90%, 71%"
 - assertVisible: プライバシーポリシー
 - launchApp:
     stopApp: false
