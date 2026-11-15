@@ -24,6 +24,7 @@ appId: com.simplesubscriptionmanager
 - tapOn:
     id: e2e_category_picker
 - tapOn: 動画配信
+- assertVisible: "カテゴリ、動画配信"
 - setOrientation: LANDSCAPE_LEFT
 - setOrientation: PORTRAIT
 - assertVisible: 入力保持

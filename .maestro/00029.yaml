@@ -18,5 +18,9 @@ appId: com.simplesubscriptionmanager
     id: e2e_save_category
 - assertVisible: 競合
 - assertVisible: 変更
+- scrollUntilVisible:
+    element:
+      text: 最新版を確認
+    direction: DOWN
 - tapOn: 最新版を確認
 - assertVisible: 最新版

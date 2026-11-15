@@ -58,6 +58,7 @@ appId: com.simplesubscriptionmanager
 - swipe:
     from: {text: E2E更新}
     direction: RIGHT
+- tapOn: 削除
 - assertVisible: ".*削除しますか？.*"
 - tapOn: 削除
 - assertNotVisible: E2E更新

@@ -13,6 +13,9 @@ appId: com.simplesubscriptionmanager
 - tapOn: プライバシーポリシー
 - tapOn:
     point: "90%, 71%"
+- tapOn:
+    text: "^(Done|完了)$"
+    optional: true
 - assertVisible: プライバシーポリシー
 - launchApp:
     stopApp: false

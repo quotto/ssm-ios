@@ -1136,8 +1136,24 @@ private struct SubscriptionListView: View {
         HStack(spacing: 10) {
             filterChip(showInactive ? "有効のみ" : "無効も表示", selected: showInactive) { showInactive.toggle() }
             Menu {
-                Toggle("カテゴリなし", isOn: categoryToggle(for: nil))
-                ForEach(model.categories) { category in Toggle(category.name, isOn: categoryToggle(for: category.id)) }
+                Button {
+                    toggleCategorySelection(id: nil)
+                } label: {
+                    HStack {
+                        Text("カテゴリなし")
+                        if includeUncategorized { Image(systemName: "checkmark") }
+                    }
+                }
+                ForEach(model.categories) { category in
+                    Button {
+                        toggleCategorySelection(id: category.id)
+                    } label: {
+                        HStack {
+                            Text(category.name)
+                            if selectedCategoryIDs.contains(category.id) { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
                 if filterByCategory {
                     Divider()
                     Button("カテゴリ絞り込みを解除") {
@@ -1234,19 +1250,14 @@ private struct SubscriptionListView: View {
         }
     }
 
-    private func categoryToggle(for id: UUID?) -> Binding<Bool> {
-        Binding(
-            get: { id.map(selectedCategoryIDs.contains) ?? includeUncategorized },
-            set: { selected in
-                filterByCategory = true
-                if let id {
-                    if selected { selectedCategoryIDs.insert(id) }
-                    else { selectedCategoryIDs.remove(id) }
-                } else {
-                    includeUncategorized = selected
-                }
-            }
-        )
+    private func toggleCategorySelection(id: UUID?) {
+        filterByCategory = true
+        if let id {
+            if selectedCategoryIDs.contains(id) { selectedCategoryIDs.remove(id) }
+            else { selectedCategoryIDs.insert(id) }
+        } else {
+            includeUncategorized.toggle()
+        }
     }
 
     private func deleteSelectedSubscription() {
