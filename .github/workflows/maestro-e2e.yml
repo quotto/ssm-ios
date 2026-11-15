@@ -28,6 +28,9 @@ jobs:
         continue-on-error: true
         env:
           STAGING_FIREBASE_PLIST_BASE64: ${{ secrets.FIREBASE_STAGING_PLIST_BASE64 }}
+          E2E_CERTIFICATE_BASE64: ${{ secrets.E2E_CERTIFICATE_BASE64 }}
+          E2E_CERTIFICATE_PASSWORD: ${{ secrets.E2E_CERTIFICATE_PASSWORD }}
+          E2E_PROVISION_PROFILE_BASE64: ${{ secrets.E2E_PROVISION_PROFILE_BASE64 }}
         run: bash ci_scripts/run_maestro_e2e.sh
       - name: Upload Maestro reports and debug artifacts
         if: always()

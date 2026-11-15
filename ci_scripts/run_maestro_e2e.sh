@@ -55,9 +55,50 @@ xcodebuild build \
   CODE_SIGNING_ALLOWED=NO
 
 app_path="$work_dir/Build/Products/Debug-iphonesimulator/SimpleSubscriptionManager.app"
-# A manually injected keychain access group makes an ad-hoc signed app fail to
-# launch on Simulator. Keep the unsigned Simulator build until CI has a valid
-# development signing identity for Firebase Auth scenarios.
+if [[ -n "${E2E_CERTIFICATE_BASE64:-}${E2E_CERTIFICATE_PASSWORD:-}${E2E_PROVISION_PROFILE_BASE64:-}" ]]; then
+  : "${E2E_CERTIFICATE_BASE64:?Set E2E_CERTIFICATE_BASE64 for signed E2E.}"
+  : "${E2E_CERTIFICATE_PASSWORD:?Set E2E_CERTIFICATE_PASSWORD for signed E2E.}"
+  : "${E2E_PROVISION_PROFILE_BASE64:?Set E2E_PROVISION_PROFILE_BASE64 for signed E2E.}"
+  signing_dir="$(mktemp -d "${RUNNER_TEMP:-$work_dir}/ssm-e2e-signing.XXXXXX")"
+  certificate_path="$signing_dir/development.p12"
+  profile_path="$signing_dir/development.mobileprovision"
+  profile_plist="$signing_dir/profile.plist"
+  keychain_path="$signing_dir/signing.keychain-db"
+  keychain_password="$(openssl rand -hex 24)"
+  cleanup_signing() {
+    security delete-keychain "$keychain_path" >/dev/null 2>&1 || true
+    rm -f "$certificate_path" "$profile_path" "$profile_plist"
+    rmdir "$signing_dir" 2>/dev/null || true
+  }
+  trap cleanup_signing EXIT
+  printf '%s' "$E2E_CERTIFICATE_BASE64" | base64 --decode > "$certificate_path"
+  printf '%s' "$E2E_PROVISION_PROFILE_BASE64" | base64 --decode > "$profile_path"
+  security cms -D -i "$profile_path" > "$profile_plist"
+  test "$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$profile_plist")" = 'MM4G8YRVBB'
+  test "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$profile_plist")" = \
+    'MM4G8YRVBB.com.simplesubscriptionmanager'
+  test "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:keychain-access-groups:0' "$profile_plist")" = \
+    'MM4G8YRVBB.com.simplesubscriptionmanager'
+  security create-keychain -p "$keychain_password" "$keychain_path"
+  security set-keychain-settings -lut 21600 "$keychain_path"
+  security unlock-keychain -p "$keychain_password" "$keychain_path"
+  security import "$certificate_path" -P "$E2E_CERTIFICATE_PASSWORD" \
+    -T /usr/bin/codesign -t cert -f pkcs12 -k "$keychain_path"
+  security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain_path"
+  signing_identity="$(security find-identity -v -p codesigning "$keychain_path" | \
+    awk '/Apple Development:/ && /MM4G8YRVBB/ { print $2; exit }')"
+  : "${signing_identity:?The certificate must contain an Apple Development identity for team MM4G8YRVBB.}"
+  cp "$profile_path" "$app_path/embedded.mobileprovision"
+  /usr/bin/codesign --force --sign "$signing_identity" --keychain "$keychain_path" \
+    --entitlements Config/E2E.entitlements "$app_path"
+  /usr/bin/codesign --verify "$app_path"
+  test "$(/usr/bin/codesign -dv --verbose=4 "$app_path" 2>&1 | sed -n 's/^TeamIdentifier=//p')" = 'MM4G8YRVBB'
+  /usr/bin/codesign -d --entitlements :- "$app_path" > "$work_dir/e2e-signed-entitlements.plist" 2>/dev/null
+  test "$(/usr/libexec/PlistBuddy -c 'Print :keychain-access-groups:0' "$work_dir/e2e-signed-entitlements.plist")" = \
+    'MM4G8YRVBB.com.simplesubscriptionmanager'
+else
+  echo 'E2E signing secrets are absent; Firebase Auth sharing scenarios need a development signature.' >&2
+fi
 xcrun simctl install "$simulator_id" "$app_path"
 xcrun simctl launch "$simulator_id" com.simplesubscriptionmanager
 xcrun simctl terminate "$simulator_id" com.simplesubscriptionmanager
