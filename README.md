@@ -28,7 +28,35 @@ xcodebuild test \
 
 - 新しい対象テストを追加するときは、仕様書のルート配列に未使用の5桁`id`、日本語の`case`、実際に遷移する順のiOS画面IDを記した`displayFlows`を追加し、対応する`.maestro/<id>.yaml`の先頭に同じIDを`# テスト仕様ID: 00138`のように記載する。画面IDは[画面定義書](docs/page-specification.md)を参照し、画面遷移がないテストは`displayFlows: []`とする。
 - 既存テストの操作・期待結果・画面遷移を変えたときは、対応する`case`・`displayFlows`も同じ変更で更新する。テストを削除するときは対応する仕様も削除し、他のIDは振り直さない。
+- 索引のみのケースには`given`と`steps`を記載する。`given`は開始時の前提、`steps`内の`when`は操作、`then`はその直後に確認する結果とする。複数の操作と確認を順に詳述するケースは、同じIDで`docs/tests/scenarios/<id>.yaml`へ詳細を記載し、索引には`scenarioFile: scenarios/<id>.yaml`を記載する。パスは`docs/tests/`からの相対パスとする。各ケースは索引内の`given`・`steps`か`scenarioFile`のどちらか一方を必ず持つ。詳細ファイルでは実際の操作順と観測できる結果を具体的に記載し、変更・削除時は索引・詳細ファイル・対応するMaestroフローを同時に更新する。
 - 各フローは独立してアプリの状態を準備し、前のフローの実行結果に依存しない。`ssm-e2e://scenario/<id>`は`E2E_TESTING`ビルドだけで利用し、試験用の状態を設定する。
+
+索引の記入例（`docs/tests/e2e-specification.yaml`）:
+
+```yaml
+- id: "00024"
+  case: "カテゴリ候補の読込エラー時、登録画面にエラーと「再試行」が表示される"
+  given: ["登録画面のカテゴリ候補の読込が失敗する"]
+  steps:
+    - when: "登録画面を表示する"
+      then: ["カテゴリ読込エラーと「再試行」が表示される"]
+  displayFlows: [IOS-03]
+- id: "00005"
+  case: "登録、検索、削除、集計の確認、換算レート設定を一連の操作で行える"
+  scenarioFile: scenarios/00005.yaml
+  displayFlows: [IOS-01, IOS-03, IOS-01, IOS-02, IOS-11, IOS-01]
+```
+
+詳細ファイルの記入例（`docs/tests/scenarios/00005.yaml`から抜粋）:
+
+```yaml
+given:
+  - "登録データがなく、換算レートを設定できる"
+steps:
+  - when: "サービス名「E2Eサービス」・月額1,200円の登録を作成する"
+    then:
+      - "一覧に「E2Eサービス」が表示される"
+```
 
 ローカル実行では、試験専用のiPhone Simulatorを作成してUDIDを確認し、次を実行する。`run_maestro_e2e.sh`は指定したSimulatorにアプリをインストールするため、既存データがある端末では実行しない。
 
