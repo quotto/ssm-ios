@@ -1,0 +1,17 @@
+# テスト仕様ID: 00030
+# 編集中のカテゴリが既に削除されている状態で保存すると、削除競合として扱われる
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00030
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- assertVisible: カテゴリを編集
+- tapOn:
+    id: e2e_category_name
+- eraseText
+- inputText: 変更
+- tapOn:
+    id: e2e_save_category
+- assertVisible: 削除済み

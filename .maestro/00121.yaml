@@ -1,0 +1,15 @@
+# テスト仕様ID: 00121
+appId: com.simplesubscriptionmanager
+name: "00121 サマリー読込中と空状態"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00121
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_tab_summary
+- assertVisible: 読み込み中
+- assertVisible: サブスクリプションはありません
+- assertNotVisible: 読み込み中
+- assertVisible: サブスクリプションを追加

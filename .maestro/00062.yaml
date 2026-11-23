@@ -1,0 +1,18 @@
+# テスト仕様ID: 00062
+# 編集保存失敗時に固定メッセージを表示する
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00062
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn: 既存サービス
+- tapOn:
+    id: e2e_service_name
+- eraseText
+- inputText: 編集後
+- tapOn:
+    id: e2e_save_subscription
+- assertVisible: 保存できませんでした
+- assertVisible: 編集後

@@ -1,0 +1,20 @@
+# テスト仕様ID: 00136
+appId: com.simplesubscriptionmanager
+name: "00136 共有作成と全削除"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00136
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_tab_sharing
+- assertVisible: 共有を開始
+- tapOn: 共有データの扱いを理解し、同意します
+- tapOn: 共有を開始
+- assertVisible: すべての共有を削除
+- tapOn: すべての共有を削除
+- tapOn: 削除と入力
+- inputText: 削除
+- tapOn: すべての共有を削除
+- assertVisible: 共有を開始

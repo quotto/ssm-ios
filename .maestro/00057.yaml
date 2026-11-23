@@ -1,0 +1,30 @@
+# テスト仕様ID: 00057
+# 米ドル金額1,000,000.01はエラーになり、1,000,000.00へ直すと保存できる
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00057
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_add_subscription
+- tapOn:
+    id: e2e_service_name
+- inputText: 上限テスト
+- tapOn: 通貨
+- tapOn: 米ドル（USD）
+- tapOn:
+    id: e2e_amount
+- inputText: '1000000.01'
+- assertVisible: 金額が上限を超えています
+- assertVisible:
+    id: e2e_save_subscription
+    enabled: false
+- tapOn:
+    id: e2e_amount
+- eraseText
+- inputText: '1000000.00'
+- tapOn:
+    id: e2e_save_subscription
+- assertVisible: 上限テスト

@@ -1,0 +1,20 @@
+# テスト仕様ID: 00068
+appId: com.simplesubscriptionmanager
+name: "00068 文字サイズ200%の登録画面"
+tags:
+  - large-text
+---
+# 実行前に Simulator の Dynamic Type をAX3に設定する。
+- launchApp
+- openLink: ssm-e2e://scenario/00068
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn: サブスクリプションを追加
+- assertVisible: 課金額（円）
+- assertVisible:
+    text: 保存
+    enabled: false
+- assertVisible:
+    text: 請求サイクル
+    below: 通貨

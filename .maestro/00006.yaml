@@ -1,0 +1,11 @@
+# テスト仕様ID: 00006
+# E2E専用データベースと管理ファイルの実際の属性を画面経由で検査する。
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00006
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- assertVisible: 'バックアップ除外: 有効'
+- assertVisible: '永続ログファイル: 0件'

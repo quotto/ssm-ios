@@ -1,0 +1,13 @@
+# テスト仕様ID: 00073
+appId: com.simplesubscriptionmanager
+name: "00073 カテゴリ読込失敗と再試行"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00073
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- assertVisible: カテゴリを読み込めませんでした
+- tapOn: 再試行
+- assertVisible: カテゴリ
+- assertNotVisible: カテゴリを読み込めませんでした

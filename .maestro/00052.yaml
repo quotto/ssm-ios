@@ -1,0 +1,28 @@
+# テスト仕様ID: 00052
+# 新規登録の入力検証を行い、保存後に一覧へ戻る
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00052
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_add_subscription
+- assertVisible: サブスクを追加
+- assertVisible:
+    id: e2e_save_subscription
+    enabled: false
+- assertNotVisible: 保存中…
+- tapOn:
+    id: e2e_service_name
+- inputText: 新規テスト
+- tapOn:
+    id: e2e_amount
+- inputText: '100'
+- assertVisible:
+    id: e2e_save_subscription
+    enabled: true
+- tapOn:
+    id: e2e_save_subscription
+- assertVisible: 新規テスト

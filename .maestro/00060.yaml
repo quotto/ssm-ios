@@ -1,0 +1,16 @@
+# テスト仕様ID: 00060
+# 一覧で開いた登録が編集中に削除されると「対象の登録が見つかりません」を表示し、保存操作を出さない
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00060
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn: 削除予定
+- assertVisible: 登録内容を編集
+- tapOn:
+    id: e2e_service_name
+- eraseText
+- inputText: 更新後
+- assertVisible: 対象の登録が見つかりません

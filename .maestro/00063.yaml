@@ -1,0 +1,32 @@
+# テスト仕様ID: 00063
+# 新規登録の保存処理中にアプリを再起動し、再度入力して保存すると一覧へ戻る
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00063
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_add_subscription
+- tapOn:
+    id: e2e_service_name
+- inputText: 中断テスト
+- tapOn:
+    id: e2e_amount
+- inputText: '100'
+- tapOn:
+    id: e2e_save_subscription
+- stopApp
+- launchApp
+- tapOn:
+    id: e2e_add_subscription
+- tapOn:
+    id: e2e_service_name
+- inputText: 再登録
+- tapOn:
+    id: e2e_amount
+- inputText: '100'
+- tapOn:
+    id: e2e_save_subscription
+- assertVisible: 再登録

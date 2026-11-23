@@ -1,0 +1,21 @@
+# テスト仕様ID: 00011
+# 既存登録のカテゴリを明示的に解除して保存できる
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00011
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn: 既存サービス
+- tapOn:
+    id: e2e_category_picker
+- tapOn: カテゴリなし
+- tapOn:
+    id: e2e_service_name
+- eraseText
+- inputText: 更新サービス
+- tapOn:
+    id: e2e_save_subscription
+- assertVisible: 更新サービス
+- assertNotVisible: 動画配信

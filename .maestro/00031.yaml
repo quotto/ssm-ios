@@ -1,0 +1,30 @@
+# テスト仕様ID: 00031
+# 重複カテゴリ名を拒否し、選択した色で新規カテゴリを保存できる
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00031
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_tab_categories
+- tapOn: 追加
+- tapOn:
+    id: e2e_category_name
+- inputText: 動画配信
+- tapOn:
+    id: e2e_save_category
+- assertVisible: 同じカテゴリ名が登録されています
+- tapOn:
+    id: e2e_category_name
+- eraseText
+- inputText: 動画配信追加
+- tapOn: '#FFA726'
+- tapOn:
+    id: e2e_save_category
+- scrollUntilVisible:
+    element:
+      text: 動画配信追加
+    direction: DOWN
+- assertVisible: 動画配信追加

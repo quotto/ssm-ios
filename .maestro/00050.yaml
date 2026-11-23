@@ -1,0 +1,23 @@
+# テスト仕様ID: 00050
+# 一覧で削除を確定した処理中にアプリを再起動し、同じ登録を再度削除すると一覧から消える
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00050
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- swipe:
+    from:
+      text: 削除対象
+    direction: RIGHT
+- tapOn: 削除
+- stopApp
+- launchApp
+- assertVisible: 削除対象
+- swipe:
+    from:
+      text: 削除対象
+    direction: RIGHT
+- tapOn: 削除
+- assertNotVisible: 削除対象

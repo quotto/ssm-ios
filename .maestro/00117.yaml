@@ -1,0 +1,29 @@
+# テスト仕様ID: 00117
+appId: com.simplesubscriptionmanager
+name: "00117 無効のみの0円表示と0円登録"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00117
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_tab_summary
+- tapOn: 動画配信
+- assertVisible: E2E無料
+- assertVisible: 0円/月
+- assertNotVisible: E2E停止
+- tapOn:
+    id: e2e_tab_list
+- assertVisible: E2E無料
+- tapOn: 無効も表示
+- assertVisible: E2E停止
+- tapOn: E2E無料
+- tapOn:
+    id: e2e_status_toggle
+- tapOn:
+    id: e2e_save_subscription
+- tapOn:
+    id: e2e_tab_summary
+- assertVisible: ".*0円/月.*"
+- assertNotVisible: E2E無料

@@ -1,0 +1,14 @@
+# テスト仕様ID: 00134
+appId: com.simplesubscriptionmanager
+name: "00134 長いカテゴリ名と金額の表示"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00134
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- assertVisible: E2E登録
+- assertVisible:
+    text: ".*E2E長いカテゴリ長{91}.*"
+- assertVisible: 1,200円/月
+- takeScreenshot: 00134-long-category-card

@@ -1,0 +1,20 @@
+# テスト仕様ID: 00074
+appId: com.simplesubscriptionmanager
+name: "00074 再読込失敗時の絞り込み保持"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00074
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_category_filter
+- tapOn: E2EカテゴリA
+- assertVisible: E2EカテゴリA
+- openLink: ssm-e2e://reload-categories/00074
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- assertVisible: カテゴリを読み込めませんでした
+- assertVisible: E2EカテゴリA
+- assertNotVisible: E2E未取得カテゴリ

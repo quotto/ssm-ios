@@ -1,0 +1,23 @@
+# テスト仕様ID: 00004
+# プリセット選択後に手動選択したカテゴリが、カテゴリ作成画面への往復後も保持される
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00004
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_add_subscription
+- tapOn:
+    id: e2e_preset_picker
+- tapOn: プリセットサービス
+- assertVisible: プリセットサービス
+- tapOn:
+    id: e2e_category_picker
+- tapOn: AIアシスタント
+- tapOn:
+    id: e2e_category_picker
+- tapOn: 新規作成
+- tapOn: キャンセル
+- assertVisible: AIアシスタント

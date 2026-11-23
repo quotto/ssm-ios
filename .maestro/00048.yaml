@@ -1,0 +1,16 @@
+# テスト仕様ID: 00048
+# 削除を確定して処理が完了するまで確認ボタンが無効になり、完了後に登録が一覧から消える
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00048
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- swipe:
+    from:
+      text: 削除対象
+    direction: RIGHT
+- tapOn: 削除
+- assertVisible: 削除中…
+- assertNotVisible: 削除対象

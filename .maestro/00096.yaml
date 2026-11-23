@@ -1,0 +1,25 @@
+# テスト仕様ID: 00096
+appId: com.simplesubscriptionmanager
+name: "00096 換算レート保存中の重複防止"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00096
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_tab_settings
+- tapOn:
+    id: e2e_clear_rate
+- tapOn:
+    id: e2e_rate
+- inputText: "200"
+- tapOn: 保存
+- assertVisible:
+    text: 保存中…
+    enabled: false
+- assertVisible: 保存しました。
+- tapOn: 閉じる
+- tapOn:
+    id: e2e_tab_list
+- assertVisible: 一覧

@@ -1,0 +1,30 @@
+# テスト仕様ID: 00044
+# サマリーを年額に切り替えて端末回転で画面を再描画し、一覧で検索語と無効表示を設定して再描画しても各条件が残る
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00044
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_tab_summary
+- tapOn:
+    id: e2e_toggle_summary_period
+- assertVisible: ".*年額合計.*"
+- setOrientation: LANDSCAPE_LEFT
+- setOrientation: PORTRAIT
+- tapOn:
+    id: e2e_tab_summary
+- assertVisible: ".*年額合計.*"
+- tapOn:
+    id: e2e_tab_list
+- tapOn:
+    id: e2e_search
+- inputText: E2E登録
+- tapOn: 無効も表示
+- setOrientation: LANDSCAPE_LEFT
+- setOrientation: PORTRAIT
+- assertVisible: E2E登録
+- assertNotVisible: カテゴリなし登録
+- assertVisible: 有効のみ

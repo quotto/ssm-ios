@@ -1,0 +1,20 @@
+# テスト仕様ID: 00089
+appId: com.simplesubscriptionmanager
+name: "00089 不正な換算レート"
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00089
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_tab_settings
+- tapOn:
+    id: e2e_clear_rate
+- tapOn:
+    id: e2e_rate
+- inputText: "0"
+- tapOn: 保存
+- assertVisible: 換算レートは1以上の整数を入力してください
+- tapOn: 閉じる
+- assertVisible: 為替設定

@@ -1,0 +1,26 @@
+# テスト仕様ID: 00029
+# カテゴリ編集の競合時に入力を保持し、最新版を確認できる
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00029
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- assertVisible: カテゴリを編集
+- tapOn:
+    id: e2e_category_name
+- eraseText
+- inputText: 変更
+- tapOn:
+    id: e2e_done_editing
+- tapOn:
+    id: e2e_save_category
+- assertVisible: 競合
+- assertVisible: 変更
+- scrollUntilVisible:
+    element:
+      text: 最新版を確認
+    direction: DOWN
+- tapOn: 最新版を確認
+- assertVisible: 最新版

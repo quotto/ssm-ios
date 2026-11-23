@@ -1,0 +1,17 @@
+# テスト仕様ID: 00049
+# 削除失敗時に固定メッセージを表示し、登録を保持する
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00049
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- swipe:
+    from:
+      text: 削除対象
+    direction: RIGHT
+- tapOn: 削除
+- assertVisible: 削除できませんでした
+- tapOn: 閉じる
+- assertVisible: 削除対象

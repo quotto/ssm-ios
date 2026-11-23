@@ -1,0 +1,63 @@
+# テスト仕様ID: 00001
+# カテゴリを追加して登録に割り当て、カテゴリの編集・削除が登録カードへ反映される
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00001
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_tab_categories
+- tapOn: 追加
+- tapOn:
+    id: e2e_category_name
+- inputText: 開発
+- tapOn:
+    id: e2e_save_category
+- assertVisible: 開発
+- tapOn:
+    id: e2e_tab_list
+- tapOn:
+    id: e2e_add_subscription
+- tapOn:
+    id: e2e_service_name
+- inputText: IDE
+- tapOn:
+    id: e2e_amount
+- inputText: '1200'
+- tapOn:
+    id: e2e_category_picker
+- tapOn: 開発
+- tapOn:
+    id: e2e_save_subscription
+- assertVisible: IDE
+- assertVisible: 開発
+- tapOn:
+    id: e2e_tab_categories
+- tapOn:
+    id: e2e_category_row_開発
+- tapOn:
+    id: e2e_category_name
+- eraseText
+- inputText: 開発ツール
+- tapOn:
+    id: e2e_save_category
+- assertNotVisible:
+    id: e2e_category_name
+- tapOn:
+    id: e2e_tab_list
+- assertVisible: ".*IDE、開発ツール.*"
+- tapOn:
+    id: e2e_tab_categories
+- swipe:
+    from: {text: 開発ツール}
+    direction: LEFT
+- tapOn: 削除
+- assertVisible: ".*削除しますか？.*"
+- tapOn: 削除
+- tapOn:
+    id: e2e_tab_list
+- assertVisible: IDE
+- assertVisible: ".*IDE、1,200円/月.*"
+- assertNotVisible: ".*IDE、開発ツール.*"

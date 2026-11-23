@@ -1,0 +1,29 @@
+# テスト仕様ID: 00042
+# 一覧のカテゴリ複数選択・カテゴリなし・すべて解除が動作する
+appId: com.simplesubscriptionmanager
+---
+- launchApp
+- openLink: ssm-e2e://scenario/00042
+- tapOn:
+    text: "^(開く|Open)$"
+    optional: true
+- tapOn:
+    id: e2e_category_filter
+- tapOn: AIアシスタント
+- tapOn:
+    id: e2e_category_filter
+- tapOn: クラウドストレージ
+- assertVisible: カテゴリ 2
+- assertVisible: AI登録
+- assertVisible: クラウド登録
+- tapOn:
+    id: e2e_category_filter
+- tapOn: カテゴリなし
+- assertVisible: カテゴリ 3
+- tapOn:
+    id: e2e_category_filter
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+- tapOn: カテゴリ絞り込みを解除
+- assertVisible: カテゴリ

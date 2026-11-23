@@ -30,12 +30,34 @@ private final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
+private enum CategoryEditConflict: LocalizedError {
+    case changed(SubscriptionCore.Category)
+    case removed
+
+    var errorDescription: String? {
+        switch self {
+        case .changed: "カテゴリの編集が競合しました"
+        case .removed: "編集中のカテゴリは削除済みです"
+        }
+    }
+}
+
+private enum SubscriptionEditConflict: LocalizedError {
+    case removed
+
+    var errorDescription: String? { "対象の登録が見つかりません" }
+}
+
 @MainActor
 private final class AppModel: ObservableObject {
     @Published private(set) var subscriptions: [Subscription] = []
     @Published private(set) var categories: [SubscriptionCore.Category] = []
+    @Published private(set) var categoryLoadError: String?
     @Published private(set) var presets: [Preset] = []
     @Published private(set) var exchangeRate: Int64 = 160
+    #if E2E_TESTING
+    @Published private(set) var e2eCategoryLoadError: String?
+    #endif
     @Published private(set) var sharingWorkspaceID: UUID?
     @Published private(set) var sharingLifecycle: SharingLifecycleState?
     @Published private(set) var sharingMembers: [SharedMember] = []
@@ -50,14 +72,32 @@ private final class AppModel: ObservableObject {
     @Published var sharingErrorMessage: String?
     @Published var errorMessage: String?
 
-    private let store: LocalStore?
+    private var store: LocalStore?
     private var sharingAPI: SharingAPIClient?
     private var identityCoordinator: SharingIdentityCoordinator?
     private var refreshCoordinator: SharingRefreshCoordinator?
     private var pendingInvitationToken: String?
+    #if E2E_TESTING
+    private var e2eCategoryConflictInjected = false
+    #endif
 
     init() {
         do {
+            #if E2E_TESTING
+            #if targetEnvironment(simulator)
+            let usesSharedOwnerUITestFixture = ProcessInfo.processInfo.arguments.contains("uiTestSharedOwner")
+                || UserDefaults.standard.bool(forKey: "uiTestSharedOwner")
+            if usesSharedOwnerUITestFixture {
+                let fixtureStore = try LocalStore(inMemory: true)
+                try fixtureStore.replaceSharedSnapshot(Self.sharedOwnerUITestSnapshot(), replacingLocalData: true)
+                store = fixtureStore
+            } else {
+                store = try LocalStore(storeURL: E2EScenarioFixture.storeURL())
+            }
+            #else
+            store = try LocalStore(storeURL: E2EScenarioFixture.storeURL())
+            #endif
+            #else
             #if targetEnvironment(simulator)
             // Keep this fixture off physical devices and avoid touching shared API state in UI regression tests.
             let usesSharedOwnerUITestFixture = ProcessInfo.processInfo.arguments.contains("uiTestSharedOwner")
@@ -70,7 +110,17 @@ private final class AppModel: ObservableObject {
             let initializedStore = try LocalStore()
             #endif
             store = initializedStore
+            #endif
             reload()
+            #if E2E_TESTING
+            #if targetEnvironment(simulator)
+            if usesSharedOwnerUITestFixture {
+                sharingRuntimeReady = true
+                return
+            }
+            #endif
+            #endif
+            #if !E2E_TESTING
             #if targetEnvironment(simulator)
             if usesSharedOwnerUITestFixture {
                 sharingRuntimeReady = true
@@ -78,6 +128,7 @@ private final class AppModel: ObservableObject {
             }
             #endif
             Task { await configureRemoteServices() }
+            #endif
         } catch {
             store = nil
             errorMessage = error.localizedDescription
@@ -88,7 +139,22 @@ private final class AppModel: ObservableObject {
         guard let store else { return }
         do {
             subscriptions = try store.subscriptions()
-            categories = try store.categories()
+            do {
+                #if E2E_TESTING
+                if let e2eCategoryLoadError {
+                    categoryLoadError = e2eCategoryLoadError
+                    if e2eScenarioID != "00074" { categories = [] }
+                } else {
+                    categories = try store.categories()
+                    categoryLoadError = nil
+                }
+                #else
+                categories = try store.categories()
+                categoryLoadError = nil
+                #endif
+            } catch {
+                categoryLoadError = "カテゴリを読み込めませんでした"
+            }
             presets = try store.presetSnapshot()?.presets ?? []
             exchangeRate = try store.exchangeRate()
             sharingWorkspaceID = try store.sharingWorkspaceID()
@@ -130,6 +196,9 @@ private final class AppModel: ObservableObject {
 
     func updateExchangeRate(_ value: Int64) throws {
         guard let store else { throw LocalStoreError.corruptedStore }
+        #if E2E_TESTING
+        if e2eScenarioID == "00093" { throw LocalStoreError.corruptedStore }
+        #endif
         try store.setExchangeRate(value)
         reload()
     }
@@ -150,17 +219,23 @@ private final class AppModel: ObservableObject {
         }
     }
 
-    func saveSubscription(_ subscription: Subscription) async throws {
+    func saveSubscription(_ subscription: Subscription, editingExisting: Bool = false) async throws {
         guard let store else { throw LocalStoreError.corruptedStore }
+        #if E2E_TESTING
+        if ["00061", "00062"].contains(e2eScenarioID) { throw LocalStoreError.corruptedStore }
+        if e2eScenarioID == "00063" { try await Task.sleep(for: .seconds(2)) }
+        #endif
+        let exists = try store.subscriptions().contains(where: { $0.id == subscription.id })
+        if editingExisting && !exists { throw SubscriptionEditConflict.removed }
         if try store.sharingWorkspaceID() != nil {
             let command: SharingMutationCommand
-            if try store.subscriptions().contains(where: { $0.id == subscription.id }) {
+            if exists {
                 command = try .updateSubscription(subscription, expectedRevision: store.sharingSubscriptionRevision(id: subscription.id))
             } else {
                 command = try .createSubscription(subscription)
             }
             try await performSharedMutation(command)
-        } else if try store.subscriptions().contains(where: { $0.id == subscription.id }) {
+        } else if exists {
             try store.update(subscription)
         } else {
             try store.add(subscription)
@@ -170,6 +245,10 @@ private final class AppModel: ObservableObject {
 
     func deleteSubscription(_ subscription: Subscription) async throws {
         guard let store else { throw LocalStoreError.corruptedStore }
+        #if E2E_TESTING
+        if e2eScenarioID == "00049" { throw LocalStoreError.corruptedStore }
+        if ["00048", "00050"].contains(e2eScenarioID) { try await Task.sleep(for: .seconds(2)) }
+        #endif
         if try store.sharingWorkspaceID() != nil {
             let revision = try store.sharingSubscriptionRevision(id: subscription.id)
             try await performSharedMutation(.deleteSubscription(id: subscription.id, expectedRevision: revision))
@@ -179,13 +258,46 @@ private final class AppModel: ObservableObject {
         reload()
     }
 
-    func saveCategory(id: UUID = UUID(), name: String, color: String) async throws -> SubscriptionCore.Category {
+    func saveCategory(
+        id: UUID = UUID(), name: String, color: String,
+        original: SubscriptionCore.Category? = nil
+    ) async throws -> SubscriptionCore.Category {
         guard let store else { throw LocalStoreError.corruptedStore }
         let category: SubscriptionCore.Category
+        if let original {
+            #if E2E_TESTING
+            if !e2eCategoryConflictInjected && e2eScenarioID == "00029" {
+                _ = try store.updateCategory(id: id, name: "最新版", color: original.color)
+                e2eCategoryConflictInjected = true
+            } else if !e2eCategoryConflictInjected && e2eScenarioID == "00030" {
+                try store.deleteCategory(id: id)
+                e2eCategoryConflictInjected = true
+            }
+            #endif
+            guard let current = try store.categories().first(where: { $0.id == id }) else {
+                reload()
+                throw CategoryEditConflict.removed
+            }
+            guard current.name == original.name && current.color == original.color else {
+                reload()
+                throw CategoryEditConflict.changed(current)
+            }
+        }
         if try store.categories().contains(where: { $0.id == id }) {
             category = try SubscriptionCore.Category(id: id, name: ValidatedName(name).value, color: color)
-            if try store.sharingWorkspaceID() != nil {
-                try await performSharedMutation(.updateCategory(category, expectedRevision: store.sharingCategoryRevision(id: id)))
+            if let workspaceID = try store.sharingWorkspaceID() {
+                do {
+                    try await performSharedMutation(.updateCategory(category, expectedRevision: store.sharingCategoryRevision(id: id)))
+                } catch SharingAPIError.server(status: 409, code: "ITEM_CONFLICT") {
+                    guard let sharingAPI else { throw SharingAPIError.missingIDToken }
+                    let snapshot = try await sharingAPI.fetchWorkspace(workspaceHint: workspaceID)
+                    try store.replaceSharedSnapshot(snapshot)
+                    reload()
+                    guard let latest = try store.categories().first(where: { $0.id == id }) else {
+                        throw CategoryEditConflict.removed
+                    }
+                    throw CategoryEditConflict.changed(latest)
+                }
             } else {
                 _ = try store.updateCategory(id: id, name: name, color: color)
             }
@@ -209,6 +321,79 @@ private final class AppModel: ObservableObject {
         } else {
             try store.deleteCategory(id: category.id)
         }
+        reload()
+    }
+
+    #if E2E_TESTING
+    @Published private(set) var e2eScenarioID: String?
+    @Published private(set) var e2eDiagnostics: E2EDiagnostics?
+
+    func removeEditingSubscriptionForE2E(id: UUID) {
+        guard e2eScenarioID == "00060", let store else { return }
+        do {
+            guard try store.subscriptions().contains(where: { $0.id == id }) else { return }
+            try store.deleteSubscription(id: id)
+            reload()
+        }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    func removeSelectedCategoryForE2E(id: UUID) {
+        guard e2eScenarioID == "00025", let store else { return }
+        do {
+            guard try store.categories().contains(where: { $0.id == id }) else { return }
+            try store.deleteCategory(id: id)
+            reload()
+        }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    func loadE2EScenario(_ url: URL) {
+        guard url.scheme == "ssm-e2e", url.host == "scenario",
+              let id = url.pathComponents.last,
+              id.range(of: #"^[0-9]{5}$"#, options: .regularExpression) != nil else { return }
+        do {
+            // Only the dedicated E2E database is replaced; production data is never opened.
+            store = nil
+            try E2EScenarioFixture.resetStore()
+            let fixtureStore = try LocalStore(storeURL: E2EScenarioFixture.storeURL())
+            try E2EScenarioFixture.seed(id: id, into: fixtureStore)
+            store = fixtureStore
+            e2eScenarioID = id
+            e2eCategoryConflictInjected = false
+            sharingAPI = nil
+            identityCoordinator = nil
+            pendingInvitationToken = nil
+            sharingRuntimeReady = false
+            sharingAvailabilityMessage = nil
+            sharingErrorMessage = nil
+            e2eCategoryLoadError = nil
+            if ["00020", "00024", "00073"].contains(id) {
+                e2eCategoryLoadError = id == "00073"
+                    ? "カテゴリを読み込めませんでした"
+                    : "カテゴリの読み込みに失敗しました"
+            }
+            reload()
+            e2eDiagnostics = id == "00006" ? try E2EScenarioFixture.diagnostics() : nil
+            if id == "00136" { Task { await configureRemoteServices() } }
+        } catch {
+            errorMessage = "E2Eシナリオの準備に失敗しました: \(error.localizedDescription)"
+        }
+    }
+
+    func simulateE2ECategoryReloadFailure(_ url: URL) {
+        guard url.scheme == "ssm-e2e", url.host == "reload-categories",
+              url.pathComponents.last == "00074", e2eScenarioID == "00074" else { return }
+        e2eCategoryLoadError = "カテゴリを読み込めませんでした"
+        reload()
+    }
+
+    #endif
+
+    func retryCategoryLoad() {
+        #if E2E_TESTING
+        e2eCategoryLoadError = nil
+        #endif
         reload()
     }
 
@@ -417,8 +602,174 @@ private final class AppModel: ObservableObject {
             )
         )
     }
+
     #endif
 }
+
+#if E2E_TESTING
+private struct E2EDiagnostics {
+    let backupExcluded: Bool
+    let logFileCount: Int
+}
+
+private enum E2EScenarioFixture {
+    static func storeURL() throws -> URL {
+        let support = try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: true
+        )
+        return support.appendingPathComponent("SSM-E2E", isDirectory: true)
+            .appendingPathComponent("e2e.sqlite")
+    }
+
+    static func resetStore() throws {
+        let url = try storeURL()
+        for suffix in ["", "-wal", "-shm"] {
+            let file = URL(fileURLWithPath: url.path + suffix)
+            if FileManager.default.fileExists(atPath: file.path) {
+                try FileManager.default.removeItem(at: file)
+            }
+        }
+    }
+
+    static func diagnostics() throws -> E2EDiagnostics {
+        let directory = try storeURL().deletingLastPathComponent()
+        let backupExcluded = try directory.resourceValues(forKeys: [.isExcludedFromBackupKey])
+            .isExcludedFromBackup == true
+        let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)?
+            .allObjects.compactMap { $0 as? URL } ?? []
+        return E2EDiagnostics(
+            backupExcluded: backupExcluded,
+            logFileCount: files.filter { $0.pathExtension.lowercased() == "log" }.count
+        )
+    }
+
+    static func seed(id: String, into store: LocalStore) throws {
+        if ["00001", "00002", "00003"].contains(id) {
+            for category in try store.categories() { try store.deleteCategory(id: category.id) }
+        }
+        let defaultCategoryID: UUID?
+        if ["00001", "00002", "00003"].contains(id) {
+            defaultCategoryID = nil
+        } else if let category = try store.categories().first(where: { $0.name == "動画配信" }) {
+            defaultCategoryID = category.id
+        } else {
+            defaultCategoryID = try store.addCategory(name: "動画配信", color: "#29B6F6").id
+        }
+
+        if ["00004", "00020", "00137"].contains(id) {
+            let preset: Preset
+            if id == "00137" {
+                preset = try Preset(
+                    serviceID: "1password", serviceName: "1password", planID: "families",
+                    planName: "Families", category: "クラウドストレージ",
+                    monthlyPrice: nil,
+                    annualPrice: try SubscriptionAmount(minorUnits: 5_388, currency: .usd),
+                    currency: .usd
+                )
+            } else {
+                preset = try Preset(
+                    serviceID: "preset-service", serviceName: "プリセットサービス", planID: "basic",
+                    planName: "", category: "動画配信",
+                    monthlyPrice: try SubscriptionAmount(minorUnits: 980, currency: .jpy),
+                    annualPrice: nil, currency: .jpy
+                )
+            }
+            try store.replacePresetSnapshot(PresetSnapshot(version: 1, presets: [preset]))
+        }
+
+        if id == "00134" {
+            let prefix = "E2E長いカテゴリ"
+            let category = try store.addCategory(name: prefix + String(repeating: "長", count: 100 - prefix.count), color: "#29B6F6")
+            try add("E2E登録", yen: 1_200, categoryID: category.id, to: store)
+            return
+        }
+        if id == "00117" {
+            try add("E2E無料", yen: 0, categoryID: defaultCategoryID, to: store)
+            try add("E2E停止", yen: 500, status: .inactive, to: store)
+            return
+        }
+        if id == "00113" {
+            try add("E2E動画A", yen: 1_200, categoryID: defaultCategoryID, to: store)
+            try add("E2E動画B", yen: 800, categoryID: defaultCategoryID, to: store)
+            return
+        }
+        if id == "00074" {
+            _ = try store.addCategory(name: "E2EカテゴリA", color: "#29B6F6")
+            return
+        }
+        if id == "00091" {
+            try store.add(Subscription(
+                name: "E2Eドル", cycle: .monthly,
+                amount: try SubscriptionAmount(minorUnits: 1_000, currency: .usd),
+                categoryID: defaultCategoryID
+            ))
+            return
+        }
+        if ["00042", "00044", "00075"].contains(id) {
+            if id == "00075" {
+                _ = try store.addCategory(name: "E2E削除予定カテゴリ", color: "#29B6F6")
+            }
+            try add("E2E登録", yen: 1_200, categoryID: defaultCategoryID, to: store)
+            try add("カテゴリなし登録", yen: 700, to: store)
+            try add("無効登録", yen: 500, status: .inactive, to: store)
+            if id == "00042" {
+                let category: SubscriptionCore.Category
+                if let existing = try store.categories().first(where: { $0.name == "AIアシスタント" }) {
+                    category = existing
+                } else {
+                    category = try store.addCategory(name: "AIアシスタント", color: "#29B6F6")
+                }
+                try add("AI登録", yen: 900, categoryID: category.id, to: store)
+                guard let cloud = try store.categories().first(where: { $0.name == "クラウドストレージ" }) else {
+                    throw LocalStoreError.corruptedStore
+                }
+                try add("クラウド登録", yen: 600, categoryID: cloud.id, to: store)
+            }
+            return
+        }
+        if id == "00011" {
+            try add("既存サービス", yen: 1_200, categoryID: defaultCategoryID, to: store)
+            return
+        }
+        if id == "00025" {
+            let oldCategory = try store.addCategory(name: "旧カテゴリ", color: "#29B6F6")
+            try add("E2E登録", yen: 1_200, categoryID: oldCategory.id, to: store)
+            return
+        }
+        if ["00047", "00048", "00049", "00050"].contains(id) {
+            try add("削除対象", yen: 1_200, categoryID: defaultCategoryID, to: store)
+            return
+        }
+        if id == "00060" {
+            try add("削除予定", yen: 1_200, categoryID: defaultCategoryID, to: store)
+            return
+        }
+        if id == "00062" {
+            try add("既存サービス", yen: 1_200, categoryID: defaultCategoryID, to: store)
+            return
+        }
+        if id == "00066" {
+            try add("有効サービス", yen: 1_200, categoryID: defaultCategoryID, to: store)
+            return
+        }
+        if ["00011", "00025", "00029", "00030", "00047", "00048", "00049", "00050", "00060", "00062", "00066", "00067"].contains(id) {
+            try add("E2E登録", yen: 1_200, categoryID: defaultCategoryID, to: store)
+        }
+    }
+
+    private static func add(
+        _ name: String, yen: Int64, categoryID: UUID? = nil,
+        status: SubscriptionStatus = .active, to store: LocalStore
+    ) throws {
+        try store.add(Subscription(
+            name: name, cycle: .monthly,
+            amount: try SubscriptionAmount(minorUnits: yen, currency: .jpy),
+            categoryID: categoryID, status: status
+        ))
+    }
+}
+#endif
 
 private enum SSMStyle {
     static let primary = Color(uiColor: UIColor { traits in
@@ -487,30 +838,54 @@ private enum AppTab: Hashable {
 private struct RootTabView: View {
     @EnvironmentObject private var model: AppModel
     @State private var selectedTab: AppTab = .list
+    @State private var listSearchText = ""
+    @State private var listShowInactive = false
+    @State private var listFilterByCategory = false
+    @State private var listSelectedCategoryIDs: Set<UUID> = []
+    @State private var listIncludeUncategorized = false
+    @State private var summaryPeriod: SummaryPeriod = .monthly
+    @State private var summaryPath: [SummaryCategory] = []
+    @State private var summaryIsOtherSelected = false
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                SubscriptionListView()
-                    .opacity(selectedTab == .list ? 1 : 0)
-                    .allowsHitTesting(selectedTab == .list)
-                    .accessibilityHidden(selectedTab != .list)
-                SummaryView()
-                    .opacity(selectedTab == .summary ? 1 : 0)
-                    .allowsHitTesting(selectedTab == .summary)
-                    .accessibilityHidden(selectedTab != .summary)
-                CategoryListView()
-                    .opacity(selectedTab == .categories ? 1 : 0)
-                    .allowsHitTesting(selectedTab == .categories)
-                    .accessibilityHidden(selectedTab != .categories)
-                SharingView()
-                    .opacity(selectedTab == .sharing ? 1 : 0)
-                    .allowsHitTesting(selectedTab == .sharing)
-                    .accessibilityHidden(selectedTab != .sharing)
-                SettingsView()
-                    .opacity(selectedTab == .settings ? 1 : 0)
-                    .allowsHitTesting(selectedTab == .settings)
-                    .accessibilityHidden(selectedTab != .settings)
+                #if E2E_TESTING
+                if let diagnostics = model.e2eDiagnostics {
+                    VStack(spacing: 12) {
+                        Text("バックアップ除外: \(diagnostics.backupExcluded ? "有効" : "無効")")
+                        Text("永続ログファイル: \(diagnostics.logFileCount)件")
+                    }
+                    .font(.title3)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(SSMStyle.background)
+                    .zIndex(1)
+                }
+                #endif
+                Group {
+                    switch selectedTab {
+                    case .list:
+                        SubscriptionListView(
+                            searchText: $listSearchText,
+                            showInactive: $listShowInactive,
+                            filterByCategory: $listFilterByCategory,
+                            selectedCategoryIDs: $listSelectedCategoryIDs,
+                            includeUncategorized: $listIncludeUncategorized
+                        )
+                    case .summary:
+                        SummaryView(
+                            period: $summaryPeriod,
+                            path: $summaryPath,
+                            isOtherSelected: $summaryIsOtherSelected
+                        )
+                    case .categories:
+                        CategoryListView()
+                    case .sharing:
+                        SharingView()
+                    case .settings:
+                        SettingsView()
+                    }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             bottomNavigation
@@ -536,8 +911,23 @@ private struct RootTabView: View {
             Text(model.sharingRefreshErrorMessage ?? "")
         }
         .onOpenURL {
+            #if E2E_TESTING
+            if $0.scheme == "ssm-e2e" {
+                if $0.host == "reload-categories" {
+                    model.simulateE2ECategoryReloadFailure($0)
+                    return
+                }
+                selectedTab = ["00029", "00030"].contains($0.pathComponents.last ?? "") ? .categories : .list
+                model.loadE2EScenario($0)
+                return
+            }
+            #endif
             selectedTab = .sharing
             model.receiveInvitationURL($0)
+        }
+        .onChange(of: model.categories) { _, categories in
+            guard model.categoryLoadError == nil else { return }
+            listSelectedCategoryIDs.formIntersection(Set(categories.map(\.id)))
         }
         .sheet(isPresented: Binding(get: { model.pendingInvitationPreview != nil }, set: { if !$0 { model.dismissInvitation() } })) {
             if let preview = model.pendingInvitationPreview {
@@ -586,6 +976,7 @@ private struct RootTabView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
+        .accessibilityIdentifier("e2e_tab_\(String(describing: tab))")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .frame(minHeight: 44)
     }
@@ -628,22 +1019,44 @@ private extension View {
     }
 }
 
+private struct CategoryLoadFailureView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        if let message = model.categoryLoadError {
+            HStack {
+                Text(message)
+                    .foregroundStyle(.red)
+                Spacer()
+                Button("再試行") { model.retryCategoryLoad() }
+            }
+            .accessibilityElement(children: .contain)
+        }
+    }
+}
+
 private struct SubscriptionListView: View {
     @EnvironmentObject private var model: AppModel
     @State private var showingNewSubscription = false
     @State private var subscriptionToEdit: Subscription?
     @State private var subscriptionToDelete: Subscription?
-    @State private var searchText = ""
-    @State private var showInactive = false
-    @State private var filterByCategory = false
-    @State private var selectedCategoryIDs: Set<UUID> = []
-    @State private var includeUncategorized = false
+    @State private var isDeletingSubscription = false
+    @Binding var searchText: String
+    @Binding var showInactive: Bool
+    @Binding var filterByCategory: Bool
+    @Binding var selectedCategoryIDs: Set<UUID>
+    @Binding var includeUncategorized: Bool
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     listHeader
+                    if isDeletingSubscription {
+                        ProgressView("削除中…")
+                            .frame(maxWidth: .infinity)
+                    }
+                    if model.categoryLoadError != nil { CategoryLoadFailureView() }
                     searchField
                     filterControls
                     listContent
@@ -671,6 +1084,7 @@ private struct SubscriptionListView: View {
                         .shadow(color: .black.opacity(0.16), radius: 6, y: 3)
                 }
                 .accessibilityLabel("サブスクリプションを追加")
+                .accessibilityIdentifier("e2e_add_subscription")
                 .disabled(model.subscriptions.count >= 1_000)
                 .padding(.trailing, 20)
                 .padding(.bottom, 20)
@@ -696,6 +1110,12 @@ private struct SubscriptionListView: View {
                 Text(model.errorMessage ?? "")
             }
             .onAppear { model.reload() }
+            #if E2E_TESTING
+            .onChange(of: model.e2eScenarioID) { _, id in
+                if ["00020", "00024"].contains(id) { showingNewSubscription = true }
+                if id == "00025" { subscriptionToEdit = model.subscriptions.first }
+            }
+            #endif
         }
     }
 
@@ -718,6 +1138,7 @@ private struct SubscriptionListView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .accessibilityLabel("サービス名を検索")
+                .accessibilityIdentifier("e2e_search")
             if !searchText.isEmpty {
                 Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .accessibilityLabel("検索を消去")
@@ -734,8 +1155,24 @@ private struct SubscriptionListView: View {
         HStack(spacing: 10) {
             filterChip(showInactive ? "有効のみ" : "無効も表示", selected: showInactive) { showInactive.toggle() }
             Menu {
-                Toggle("カテゴリなし", isOn: categoryToggle(for: nil))
-                ForEach(model.categories) { category in Toggle(category.name, isOn: categoryToggle(for: category.id)) }
+                Button {
+                    toggleCategorySelection(id: nil)
+                } label: {
+                    HStack {
+                        Text("カテゴリなし")
+                        if includeUncategorized { Image(systemName: "checkmark") }
+                    }
+                }
+                ForEach(model.categories) { category in
+                    Button {
+                        toggleCategorySelection(id: category.id)
+                    } label: {
+                        HStack {
+                            Text(category.name)
+                            if selectedCategoryIDs.contains(category.id) { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
                 if filterByCategory {
                     Divider()
                     Button("カテゴリ絞り込みを解除") {
@@ -746,11 +1183,13 @@ private struct SubscriptionListView: View {
                 }
             } label: {
                 Label(selectedCategoryLabel, systemImage: "chevron.down")
+                    .accessibilityIdentifier("e2e_category_filter")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(filterByCategory ? SSMStyle.primary : Color(uiColor: .secondaryLabel))
                     .padding(.horizontal, 14).frame(minHeight: 40)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: .systemGray3), lineWidth: 1.2))
             }
+            .disabled(model.categoryLoadError != nil)
             Spacer(minLength: 0)
         }
     }
@@ -769,14 +1208,17 @@ private struct SubscriptionListView: View {
                 ForEach(visibleSubscriptions) { subscription in
                     SubscriptionSwipeRow(
                         onSelect: { subscriptionToEdit = subscription },
-                        onDelete: { subscriptionToDelete = subscription }
+                        onDelete: { if !isDeletingSubscription { subscriptionToDelete = subscription } }
                     ) {
                         SubscriptionRow(subscription: subscription)
                     }
-                    .accessibilityAction(named: Text("削除")) { subscriptionToDelete = subscription }
+                    .accessibilityAction(named: Text("削除")) {
+                        if !isDeletingSubscription { subscriptionToDelete = subscription }
+                    }
                     .contextMenu {
                         Button("編集", systemImage: "pencil") { subscriptionToEdit = subscription }
                         Button("削除", systemImage: "trash", role: .destructive) { subscriptionToDelete = subscription }
+                            .disabled(isDeletingSubscription)
                     }
                     .accessibilityHint("登録内容を編集します。長押しすると削除できます")
                 }
@@ -827,28 +1269,25 @@ private struct SubscriptionListView: View {
         }
     }
 
-    private func categoryToggle(for id: UUID?) -> Binding<Bool> {
-        Binding(
-            get: { id.map(selectedCategoryIDs.contains) ?? includeUncategorized },
-            set: { selected in
-                filterByCategory = true
-                if let id {
-                    if selected { selectedCategoryIDs.insert(id) }
-                    else { selectedCategoryIDs.remove(id) }
-                } else {
-                    includeUncategorized = selected
-                }
-            }
-        )
+    private func toggleCategorySelection(id: UUID?) {
+        filterByCategory = true
+        if let id {
+            if selectedCategoryIDs.contains(id) { selectedCategoryIDs.remove(id) }
+            else { selectedCategoryIDs.insert(id) }
+        } else {
+            includeUncategorized.toggle()
+        }
     }
 
     private func deleteSelectedSubscription() {
-        guard let subscriptionToDelete else { return }
+        guard let subscriptionToDelete, !isDeletingSubscription else { return }
+        isDeletingSubscription = true
+        self.subscriptionToDelete = nil
         Task {
             do { try await model.deleteSubscription(subscriptionToDelete) }
-            catch { model.errorMessage = error.localizedDescription }
+            catch { model.errorMessage = "削除できませんでした" }
+            isDeletingSubscription = false
         }
-        self.subscriptionToDelete = nil
     }
 }
 
@@ -930,6 +1369,11 @@ private struct NewSubscriptionSheet: View {
     @State private var errorMessage: String?
     @State private var showingNewCategory = false
     @State private var showingPresetPicker = false
+    @State private var pendingPresetCategoryName: String?
+    @State private var switchedFromUSDToJPY = false
+    @State private var originalCategoryName: String?
+    @FocusState private var focusedField: SubscriptionField?
+    private enum SubscriptionField: Hashable { case name, amount }
     private let existing: Subscription?
 
     init(existing: Subscription? = nil) {
@@ -943,90 +1387,12 @@ private struct NewSubscriptionSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        let navigation = NavigationStack {
             Form {
-                Section("サブスクリプション") {
-                    if existing == nil {
-                        Button {
-                            showingPresetPicker = true
-                        } label: {
-                            Label("プリセットから選択", systemImage: "square.grid.2x2")
-                        }
-                    }
-                    TextField("サービス名", text: $name)
-                        .textInputAutocapitalization(.never)
-                    Picker("通貨", selection: $currency) {
-                        Text("日本円（JPY）").tag(Currency.jpy)
-                        Text("米ドル（USD）").tag(Currency.usd)
-                    }
-                    Picker("請求サイクル", selection: $cycle) {
-                        Text("月額").tag(BillingCycle.monthly)
-                        Text("年額").tag(BillingCycle.annual)
-                    }
-                    HStack {
-                        Text(currency == .jpy ? "課金額（円）" : "課金額（USD）")
-                        Spacer()
-                        TextField(currency == .jpy ? "0" : "0.00", text: $amount)
-                            .multilineTextAlignment(.trailing)
-                            .keyboardType(currency == .jpy ? .numberPad : .decimalPad)
-                    }
-                    Menu {
-                        Button {
-                            showingNewCategory = true
-                        } label: {
-                            Label("新規作成", systemImage: "plus")
-                        }
-                        Divider()
-                        Button {
-                            categoryID = nil
-                        } label: {
-                            HStack {
-                                Text("カテゴリなし")
-                                if categoryID == nil { Image(systemName: "checkmark") }
-                            }
-                        }
-                        ForEach(model.categories) { category in
-                            Button {
-                                categoryID = category.id
-                            } label: {
-                                HStack {
-                                    Label(category.name, systemImage: "circle.fill")
-                                        .tint(Color(hex: category.color))
-                                    if categoryID == category.id { Image(systemName: "checkmark") }
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack {
-                            Text("カテゴリ")
-                                .foregroundStyle(SSMStyle.ink)
-                            Spacer()
-                            if let selectedCategory = model.categories.first(where: { $0.id == categoryID }) {
-                                Circle()
-                                    .fill(Color(hex: selectedCategory.color))
-                                    .frame(width: 16, height: 16)
-                                    .accessibilityHidden(true)
-                                Text(selectedCategory.name)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                Text("カテゴリなし")
-                                    .foregroundStyle(.secondary)
-                            }
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    Toggle(isOn: $isActive) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("ステータス")
-                                .foregroundStyle(SSMStyle.ink)
-                            Text(isActive ? "現在有効" : "現在無効")
-                                .font(.subheadline)
-                                .foregroundStyle(isActive ? SSMStyle.primary : Color(uiColor: .secondaryLabel))
-                        }
-                    }
+                subscriptionSection
+                if existingWasRemoved {
+                    Text("対象の登録が見つかりません")
+                        .foregroundStyle(.red)
                 }
                 if let errorMessage {
                     Text(errorMessage)
@@ -1039,24 +1405,178 @@ private struct NewSubscriptionSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isSaving ? "保存中…" : "保存", action: save)
-                        .disabled(!canSave || isSaving)
+                    if !existingWasRemoved {
+                        Button(isSaving ? "保存中…" : "保存", action: save)
+                            .disabled(!canSave || isSaving)
+                            .accessibilityIdentifier("e2e_save_subscription")
+                    }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完了") { focusedField = nil }
+                        .accessibilityIdentifier("e2e_done_editing")
                 }
             }
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .sheet(isPresented: $showingNewCategory) {
+        let presented = navigation
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        let currencyObserved = presented.onChange(of: currency) { oldValue, newValue in
+            switchedFromUSDToJPY = oldValue == .usd && newValue == .jpy
+        }
+        let categoriesObserved = currencyObserved.onChange(of: model.categories) { _, categories in
+            if let pendingPresetCategoryName,
+               let category = categories.first(where: { $0.name == pendingPresetCategoryName }) {
+                categoryID = category.id
+                self.pendingPresetCategoryName = nil
+            }
+        }
+        let nameObserved = categoriesObserved.onChange(of: name) { _, newName in
+            #if E2E_TESTING
+            if newName == "更新後", let existing { model.removeEditingSubscriptionForE2E(id: existing.id) }
+            #endif
+        }
+        let categorySheet = nameObserved.sheet(isPresented: $showingNewCategory) {
             NewCategorySheet { category in categoryID = category.id }
         }
-        .sheet(isPresented: $showingPresetPicker) {
-            PresetPickerSheet(presets: model.presets, categories: model.categories) { selection in
-                name = selection.name
-                amount = selection.amount.inputString
-                cycle = selection.cycle
-                currency = selection.amount.currency
-                categoryID = model.categories.first(where: { $0.name == selection.categoryName })?.id
+        return categorySheet.sheet(isPresented: $showingPresetPicker) { presetPicker }
+            .onAppear {
+                if let categoryID {
+                    originalCategoryName = model.categories.first(where: { $0.id == categoryID })?.name
+                    #if E2E_TESTING
+                    model.removeSelectedCategoryForE2E(id: categoryID)
+                    #endif
+                }
             }
+    }
+
+    private var subscriptionSection: some View {
+        Section("サブスクリプション") {
+            if existing == nil {
+                Button {
+                    showingPresetPicker = true
+                } label: {
+                    Label("プリセットから選択", systemImage: "square.grid.2x2")
+                }
+                .accessibilityIdentifier("e2e_preset_picker")
+            }
+            TextField("サービス名", text: $name)
+                .textInputAutocapitalization(.never)
+                .focused($focusedField, equals: .name)
+                .accessibilityIdentifier("e2e_service_name")
+            Picker("通貨", selection: $currency) {
+                Text("日本円（JPY）").tag(Currency.jpy)
+                Text("米ドル（USD）").tag(Currency.usd)
+            }
+            Picker("請求サイクル", selection: $cycle) {
+                Text("月額").tag(BillingCycle.monthly)
+                Text("年額").tag(BillingCycle.annual)
+            }
+            HStack {
+                Text(currency == .jpy ? "課金額（円）" : "課金額（USD）")
+                Spacer()
+                TextField(currency == .jpy ? "0" : "0.00", text: $amount)
+                    .multilineTextAlignment(.trailing)
+                    .keyboardType(currency == .jpy ? .numberPad : .decimalPad)
+                    .focused($focusedField, equals: .amount)
+                    .accessibilityIdentifier("e2e_amount")
+            }
+            if let amountValidationMessage {
+                Text(amountValidationMessage)
+                    .foregroundStyle(.red)
+                    .accessibilityAddTraits(.isStaticText)
+            }
+            Menu {
+                Button {
+                    showingNewCategory = true
+                } label: {
+                    Label("新規作成", systemImage: "plus")
+                }
+                Divider()
+                Button {
+                    categoryID = nil
+                } label: {
+                    HStack {
+                        Text("カテゴリなし")
+                        if categoryID == nil { Image(systemName: "checkmark") }
+                    }
+                }
+                ForEach(model.categories) { category in
+                    Button {
+                        categoryID = category.id
+                    } label: {
+                        HStack {
+                            Label(category.name, systemImage: "circle.fill")
+                                .tint(Color(hex: category.color))
+                            if categoryID == category.id { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
+            } label: {
+                HStack {
+                    Text("カテゴリ")
+                        .foregroundStyle(SSMStyle.ink)
+                    Spacer()
+                    if let selectedCategory = model.categories.first(where: { $0.id == categoryID }) {
+                        Circle()
+                            .fill(Color(hex: selectedCategory.color))
+                            .frame(width: 16, height: 16)
+                            .accessibilityHidden(true)
+                        Text(selectedCategory.name)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(categoryID == nil ? "カテゴリなし" : (originalCategoryName ?? "カテゴリなし"))
+                            .foregroundStyle(.secondary)
+                    }
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("e2e_category_picker")
+            .disabled(model.categoryLoadError != nil)
+            if model.categoryLoadError != nil { CategoryLoadFailureView() }
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("ステータス").foregroundStyle(SSMStyle.ink)
+                    Text(isActive ? "現在有効" : "現在無効")
+                        .font(.subheadline)
+                        .foregroundStyle(isActive ? SSMStyle.primary : Color(uiColor: .secondaryLabel))
+                }
+                Spacer()
+                Toggle("ステータス", isOn: $isActive)
+                    .labelsHidden()
+                    .accessibilityIdentifier("e2e_status_toggle")
+            }
+        }
+    }
+
+    private var presetPicker: some View {
+        PresetPickerSheet(presets: model.presets, categories: model.categories) { selection in
+            name = selection.name
+            amount = selection.amount.inputString
+            cycle = selection.cycle
+            currency = selection.amount.currency
+            categoryID = model.categories.first(where: { $0.name == selection.categoryName })?.id
+            pendingPresetCategoryName = categoryID == nil ? selection.categoryName : nil
+        }
+    }
+
+    private var amountValidationMessage: String? {
+        guard !amount.isEmpty else { return nil }
+        do {
+            _ = try SubscriptionAmount.parse(amount, currency: currency)
+            return nil
+        } catch DomainValidationError.amountTooLarge {
+            return "金額が上限を超えています"
+        } catch {
+            if currency == .jpy {
+                return switchedFromUSDToJPY
+                    ? "金額は整数で入力してください"
+                    : "金額は円単位の整数で入力してください"
+            }
+            return "金額の形式が正しくありません"
         }
     }
 
@@ -1065,8 +1585,14 @@ private struct NewSubscriptionSheet: View {
               let validAmount = try? SubscriptionAmount.parse(amount, currency: currency),
               categoryID == nil || model.categories.contains(where: { $0.id == categoryID }) else { return false }
         guard let existing else { return true }
+        guard !existingWasRemoved else { return false }
         return existing.name != validName || existing.cycle != cycle || existing.amount != validAmount
             || existing.categoryID != categoryID || existing.status != (isActive ? .active : .inactive)
+    }
+
+    private var existingWasRemoved: Bool {
+        guard let existing else { return false }
+        return !model.subscriptions.contains(where: { $0.id == existing.id })
     }
 
     private func save() {
@@ -1084,8 +1610,8 @@ private struct NewSubscriptionSheet: View {
             Task {
                 isSaving = true
                 defer { isSaving = false }
-                do { try await model.saveSubscription(saved); dismiss() }
-                catch { errorMessage = error.localizedDescription }
+                do { try await model.saveSubscription(saved, editingExisting: existing != nil); dismiss() }
+                catch { errorMessage = error is SubscriptionEditConflict ? error.localizedDescription : "保存できませんでした" }
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -1307,10 +1833,11 @@ private struct SubscriptionSwipeRow<Content: View>: View {
 
 private struct SummaryView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var period: SummaryPeriod = .monthly
+    @Binding var period: SummaryPeriod
     @State private var showingNewSubscription = false
-    @State private var path: [SummaryCategory] = []
-    @State private var isOtherSelected = false
+    @Binding var path: [SummaryCategory]
+    @Binding var isOtherSelected: Bool
+    @State private var e2eIsLoading = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -1320,13 +1847,19 @@ private struct SummaryView: View {
                     .padding(.top, 8)
 
                 Group {
-                    if model.subscriptions.isEmpty {
+                    if e2eIsLoading {
+                        ProgressView("読み込み中")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if model.subscriptions.isEmpty {
                         ScrollView {
-                            Text("サブスクリプションはありません")
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(SSMStyle.ink)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity, minHeight: 300)
+                            VStack(spacing: 20) {
+                                Text("サブスクリプションはありません")
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(SSMStyle.ink)
+                                Button("サブスクリプションを追加") { showingNewSubscription = true }
+                                    .buttonStyle(.borderedProminent)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 300)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .sharedRefreshable(enabled: model.sharingWorkspaceID != nil) {
@@ -1352,8 +1885,10 @@ private struct SummaryView: View {
                                         }
                                     }
                                 )
-                                Text("タップで月/年を切り替え")
-                                    .font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
+                                Button("タップで月/年を切り替え", action: togglePeriod)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color(uiColor: .secondaryLabel))
+                                    .accessibilityIdentifier("e2e_toggle_summary_period")
                                 if snapshot.exceedsDisplayLimit {
                                     Text("合計が表示上限を超えています")
                                         .font(.footnote).foregroundStyle(.secondary)
@@ -1415,8 +1950,25 @@ private struct SummaryView: View {
                 }
             }
             .background(SSMStyle.background)
+            .overlay {
+                if model.isRefreshingSharedData {
+                    ProgressView("読み込み中")
+                }
+            }
             .toolbar(.hidden, for: .navigationBar)
-            .onAppear { model.reload() }
+            .onAppear {
+                model.reload()
+                reconcileSummaryPath()
+                #if E2E_TESTING
+                if model.e2eScenarioID == "00121" {
+                    e2eIsLoading = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(8))
+                        e2eIsLoading = false
+                    }
+                }
+                #endif
+            }
             .onChange(of: model.subscriptions) { _, _ in reconcileSummaryPath() }
             .onChange(of: model.categories) { _, _ in reconcileSummaryPath() }
             .sheet(isPresented: $showingNewSubscription) { NewSubscriptionSheet() }
@@ -1579,6 +2131,7 @@ private struct SummaryCategoryDetailView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(item.subscription.name)、\(formattedAmount(item.amountYen, period: period))")
                         .accessibilityValue(selectedItemID == selectionKey ? "選択中" : "未選択")
+                        .accessibilityIdentifier("e2e_summary_item_\(selectedItemID == selectionKey ? "selected" : "unselected")_\(item.subscription.name)")
                         .accessibilityHint(selectedItemID == selectionKey ? "タップすると選択を解除します" : "タップすると内訳を選択します")
                     }
                 }
@@ -1873,6 +2426,7 @@ private struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var rate = "160"
     @State private var confirmationMessage: String?
+    @State private var isSaving = false
 
     var body: some View {
         NavigationStack {
@@ -1885,10 +2439,21 @@ private struct SettingsView: View {
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 110)
+                            .accessibilityIdentifier("e2e_rate")
+                        if !rate.isEmpty {
+                            Button {
+                                rate = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("換算レートを消去")
+                            .accessibilityIdentifier("e2e_clear_rate")
+                        }
                         Text("円")
                     }
-                    Button("保存") { saveRate() }
-                        .disabled(rate == String(model.exchangeRate))
+                    Button(isSaving ? "保存中…" : "保存") { saveRate() }
+                        .disabled(rate == String(model.exchangeRate) || isSaving)
                 } header: {
                     Text("為替設定")
                         .foregroundStyle(SSMStyle.primary)
@@ -1929,15 +2494,22 @@ private struct SettingsView: View {
 
     private func saveRate() {
         guard let value = Int64(rate), value > 0 else {
-            confirmationMessage = "為替レートは1以上の整数を入力してください。"
+            confirmationMessage = "換算レートは1以上の整数を入力してください"
             return
         }
-        do {
-            try model.updateExchangeRate(value)
-            rate = String(model.exchangeRate)
-            confirmationMessage = "保存しました。"
-        } catch {
-            confirmationMessage = error.localizedDescription
+        isSaving = true
+        Task {
+            defer { isSaving = false }
+            #if E2E_TESTING
+            if model.e2eScenarioID == "00096" { try? await Task.sleep(for: .seconds(2)) }
+            #endif
+            do {
+                try model.updateExchangeRate(value)
+                rate = String(model.exchangeRate)
+                confirmationMessage = "保存しました。"
+            } catch {
+                confirmationMessage = error.localizedDescription
+            }
         }
     }
 }
@@ -1959,8 +2531,11 @@ private struct CategoryListView: View {
                             Circle().fill(Color(hex: category.color)).frame(width: 18, height: 18)
                             Text(category.name)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("e2e_category_row_\(category.name)")
                     .swipeActions {
                         Button("削除", systemImage: "trash", role: .destructive) { categoryToDelete = category }
                     }
@@ -1990,9 +2565,26 @@ private struct CategoryListView: View {
             } message: {
                 Text(model.errorMessage ?? "")
             }
-            .onAppear { model.reload() }
+            .onAppear {
+                model.reload()
+                #if E2E_TESTING
+                openConflictScenarioIfNeeded()
+                #endif
+            }
+            #if E2E_TESTING
+            .onChange(of: model.e2eScenarioID) { _, id in
+                if ["00029", "00030"].contains(id) { openConflictScenarioIfNeeded() }
+            }
+            #endif
         }
     }
+
+    #if E2E_TESTING
+    private func openConflictScenarioIfNeeded() {
+        guard ["00029", "00030"].contains(model.e2eScenarioID) else { return }
+        categoryToEdit = model.categories.first(where: { $0.name == "動画配信" })
+    }
+    #endif
 
     private func deleteSelectedCategory() {
         guard let categoryToDelete else { return }
@@ -2011,6 +2603,11 @@ private struct NewCategorySheet: View {
     @State private var color = SubscriptionCore.Category.colors[0]
     @State private var errorMessage: String?
     @State private var isSaving = false
+    @State private var latestCategory: SubscriptionCore.Category?
+    @State private var showingLatestCategory = false
+    @State private var wasDeleted = false
+    @State private var editingOriginal: SubscriptionCore.Category?
+    @FocusState private var isNameFocused: Bool
     private let existing: SubscriptionCore.Category?
     private let onCreated: ((SubscriptionCore.Category) -> Void)?
 
@@ -2019,6 +2616,7 @@ private struct NewCategorySheet: View {
         self.onCreated = onCreated
         _name = State(initialValue: existing?.name ?? "")
         _color = State(initialValue: existing?.color ?? SubscriptionCore.Category.colors[0])
+        _editingOriginal = State(initialValue: existing)
     }
 
     private let columns = [GridItem(.adaptive(minimum: 38))]
@@ -2027,6 +2625,8 @@ private struct NewCategorySheet: View {
         NavigationStack {
             Form {
                 TextField("カテゴリ名", text: $name)
+                    .focused($isNameFocused)
+                    .accessibilityIdentifier("e2e_category_name")
                 Section("色") {
                     LazyVGrid(columns: columns, spacing: 14) {
                         ForEach(SubscriptionCore.Category.colors, id: \.self) { choice in
@@ -2036,13 +2636,32 @@ private struct NewCategorySheet: View {
                     .padding(.vertical, 8)
                 }
                 if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+                if let latestCategory {
+                    Button("最新版を確認") {
+                        editingOriginal = latestCategory
+                        name = latestCategory.name
+                        color = latestCategory.color
+                        errorMessage = nil
+                        showingLatestCategory = true
+                    }
+                    if showingLatestCategory {
+                        Text("最新版")
+                        Text(latestCategory.name)
+                    }
+                }
             }
             .navigationTitle(existing == nil ? "カテゴリを追加" : "カテゴリを編集")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isSaving ? "保存中…" : "保存", action: save).disabled(name.isEmpty || isSaving)
+                    Button(isSaving ? "保存中…" : "保存", action: save).disabled(name.isEmpty || isSaving || wasDeleted)
+                        .accessibilityIdentifier("e2e_save_category")
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完了") { isNameFocused = false }
+                        .accessibilityIdentifier("e2e_done_editing")
                 }
             }
         }
@@ -2054,9 +2673,15 @@ private struct NewCategorySheet: View {
             isSaving = true
             defer { isSaving = false }
             do {
-                let category = try await model.saveCategory(id: existing?.id ?? UUID(), name: name, color: color)
+                let category = try await model.saveCategory(id: editingOriginal?.id ?? UUID(), name: name, color: color, original: editingOriginal)
                 if existing == nil { onCreated?(category) }
                 dismiss()
+            } catch CategoryEditConflict.changed(let latest) {
+                latestCategory = latest
+                errorMessage = "競合"
+            } catch CategoryEditConflict.removed {
+                wasDeleted = true
+                errorMessage = "削除済み"
             } catch {
                 errorMessage = error.localizedDescription
             }
